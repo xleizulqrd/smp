@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>103 · Вызов СМП (Заявитель)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/static/pulse-tokens.css">
+  <link rel="stylesheet" href="/static/pulse-motion.css">
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: var(--color-canvas);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+      min-height: 100dvh;
+      margin: 0;
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between p-4 max-w-md mx-auto min-h-[100dvh] gap-3">
+  <audio id="remoteAudio" autoplay playsinline></audio>
+
+  <!-- TOP STATUS -->
+  <div class="space-y-3">
+    <div class="pulse-card p-3.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-lg bg-[var(--color-action-primary)] text-white flex items-center justify-center font-bold text-sm shrink-0">103</div>
+        <div>
+          <div class="text-xs font-bold tracking-wide text-[var(--color-ink)]">ЭКСТРЕННЫЙ ВЫЗОВ 103</div>
+          <div class="text-xs text-[var(--color-ink-secondary)]">Связь с диспетчером СМП</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 text-xs text-[var(--color-ink-secondary)]" aria-live="polite">
+        <span id="peerDot" class="w-2 h-2 rounded-full bg-[var(--color-border-hover)]" aria-hidden="true"></span>
+        <span id="peerText">Подключение...</span>
+      </div>
+    </div>
+
+    <div class="pulse-card p-4 text-center space-y-2">
+      <div id="callStateTitle" class="text-lg font-bold text-[var(--color-ink)]" aria-live="polite">Готов позвонить в 103</div>
+      <div id="callTimer" class="font-mono tabular text-2xl font-bold text-[var(--color-success-ink)] hidden">00:00</div>
+      <div id="audioStatus" class="text-xs text-[var(--color-ink-secondary)]">Нажмите кнопку ниже для голосового вызова</div>
+      <div class="flex items-center justify-center gap-2 pt-1 flex-wrap">
+        <span id="rtcBadge" class="hidden pulse-chip pulse-chip--neutral font-mono text-xs">Звук: —</span>
+        <button id="btnSttMode" type="button" onclick="cycleSttMode()" class="hidden pulse-btn pulse-btn--secondary pulse-btn--compact font-mono text-xs">
+          Титры: Авто
+        </button>
+      </div>
+      <div class="w-full h-1.5 bg-[var(--color-canvas)] border border-[var(--color-border)] rounded-full overflow-hidden mt-2">
+        <div id="micMeterBar" class="h-full bg-[var(--color-success)] transition-all duration-75" style="width: 0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTER DIAL / CALL CONTROLS -->
+  <div class="my-3 flex flex-col items-center justify-center gap-3.5">
+    <button id="btnStartCall" type="button" onclick="startCall()" class="pulse-btn pulse-btn--primary pulse-live-indicator w-40 h-40 rounded-full flex-col gap-2 shadow-md">
+      <svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+      <span class="text-xs uppercase tracking-wider font-bold">Позвонить 103</span>
+    </button>
+
+    <div id="activeControls" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">
+      <button id="btnMute" type="button" onclick="toggleMute()" class="pulse-btn pulse-btn--secondary w-full text-xs">
+        Микрофон: Вкл
+      </button>
+      <button id="btnSpk" type="button" onclick="toggleSpeaker()" class="pulse-btn pulse-btn--secondary w-full text-xs">
+        Динамик: Вкл
+      </button>
+      <button type="button" onclick="hangupCall(true)" class="pulse-btn pulse-btn--destructive w-full text-xs">
+        Завершить
+      </button>
+    </div>
+
+    <div id="interimBox" class="hidden w-full pulse-ai-surface px-3 py-2 text-xs text-[var(--color-ai-ink)] italic"></div>
+  </div>
+
+  <!-- BOTTOM LIVE FEEDBACK + TRANSCRIPT + MANUAL FALLBACK -->
+  <div class="space-y-3">
+    <div id="brigadeBanner" class="hidden rounded-xl p-3.5 bg-[var(--color-success-soft)] border border-[var(--color-success-row-border)] text-xs space-y-1">
+      <div class="font-bold text-[var(--color-success-ink)]" id="brigadeTitle">Бригада назначена</div>
+      <ul id="preArrivalList" class="text-xs text-[var(--color-ink)] space-y-0.5 list-disc pl-4"></ul>
+    </div>
+
+    <div class="pulse-card p-3.5">
+      <div class="flex items-center justify-between text-xs uppercase tracking-wider text-[var(--color-ink-secondary)] font-semibold mb-2">
+        <span>Стенограмма вызова</span>
+        <span id="postLabel" class="font-mono text-[var(--color-ink-secondary)]">disp-01</span>
+      </div>
+      <div id="transcriptBox" class="max-h-48 overflow-y-auto space-y-2 text-xs">
+        <div class="text-[var(--color-ink-secondary)] text-center py-2">После звонка здесь появится диалог в реальном времени</div>
+      </div>
+      <form onsubmit="sendManualText(event)" class="mt-3 flex gap-2 items-center">
+        <input id="manualTextInput" type="text" aria-label="Написать сообщение диспетчеру" placeholder="Написать сообщение диспетчеру..." class="pulse-input flex-1" />
+        <button type="submit" class="pulse-btn pulse-btn--secondary shrink-0">Отправить</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const postId = new URLSearchParams(location.search).get('post') || 'disp-01';
+    const callerId = sessionStorage.getItem('smp_caller_id') || (() => {
+      const id = 'c-' + Math.random().toString(36).slice(2, 8);
+      sessionStorage.setItem('smp_caller_id', id);
+      return id;
+    })();
+    document.getElementById('postLabel').textContent = 'Линия 103';
+
+    function detectDeviceLabel() {
+      const ua = navigator.userAgent || '';
+      const os = /iPhone/i.test(ua) ? 'iPhone'
+        : /iPad/i.test(ua) ? 'iPad'
+        : /Android/i.test(ua) ? 'Android'
+        : /Windows/i.test(ua) ? 'ПК Windows'
+        : /Mac/i.test(ua) ? 'Mac'
+        : 'Телефон';
+      const br = /Telegram/i.test(ua) ? 'Telegram'
+        : /Edg\//i.test(ua) ? 'Edge'
+        : /YaBrowser/i.test(ua) ? 'Яндекс'
+        : /Chrome|CriOS/i.test(ua) ? 'Chrome'
+        : /Firefox|FxiOS/i.test(ua) ? 'Firefox'
+        : /Safari/i.test(ua) ? 'Safari'
+        : '';
+      return br ? `${os} · ${br}` : os;
+    }
+
+    let pcConfig = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
+    fetch('/api/network/info').then(r => r.json()).then(d => {
+      if (Array.isArray(d.ice_servers) && d.ice_servers.length) pcConfig = { iceServers: d.ice_servers };
+    }).catch(() => {});
+
+    let ws = null;
+    let wsPingIv = null;
+    let pc = null;
+    let remoteDescSet = false;
+    let pendingIce = [];
+    let localStream = null;
+    let callPhase = 'idle'; // 'idle' | 'ringing' | 'active'
+    let isMuted = false;
+    let spkMuted = false;
+    let timerIv = null;
+    let callSec = 0;
+
+    // Audio meter & VAD
+    let meterCtx = null;
+    let meterRaf = null;
+    let ringCtx = null;
+    let ringIv = null;
+
+    // STT state: 'auto' (browser first, fallback server) | 'server' | 'off'
+    let sttPref = 'auto';
+    let sttActiveEngine = 'browser'; // 'browser' | 'server' | 'off'
+    let recognition = null;
+    let interimFlushTimer = null;
+    let lastSentText = '';
+    let utteranceStart = Date.now();
+    let lastBrowserResultAt = 0;
+    let loudFrames = 0;
+    let speechSession = 0;
+    let lastInterimSentAt = 0;
+    let lastCommitAt = 0;
+    let committedText = {};
+    let committedFinal = {};
+    let utteranceTiming = {};
+    let voiceBurstStart = 0;
+    let voiceLastSoundAt = 0;
+    let voiceActiveMs = 0;
+    let voicePrevTickAt = 0;
+
+    // Server VAD recorder
+    let vadRecorder = null;
+    let vadChunks = [];
+    let vadRecording = false;
+    let vadStartAt = 0;
+    let vadLastSoundAt = 0;
+    let vadSeq = 0;
+    let vadStreamId = '';
+    let vadUploading = false;
+
+    function fmt(s) {
+      return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    function setRtcBadge(text, ok) {
+      const el = document.getElementById('rtcBadge');
+      el.textContent = 'Звук: ' + text;
+      el.className = `pulse-chip font-mono text-xs ${ok ? 'pulse-chip--success' : 'pulse-chip--neutral'}`;
+    }
+
+    function updatePeerUI(dispOnline, wsOpen) {
+      const dot = document.getElementById('peerDot');
+      const txt = document.getElementById('peerText');
+      if (!wsOpen) {
+        dot.className = 'w-2 h-2 rounded-full bg-[var(--color-warning)]';
+        txt.textContent = 'Переподключение...';
+      } else if (dispOnline) {
+        dot.className = 'w-2 h-2 rounded-full bg-[var(--color-success)]';
+        txt.textContent = 'Диспетчер на связи';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-[var(--color-warning)]';
+        txt.textContent = 'Ожидание диспетчера';
+      }
+    }
+
+    function sendRingSignal() {
+      const dev = detectDeviceLabel();
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'call_ring', caller_id: callerId, caller_device: dev }));
+      }
+      fetch('/api/calls/ring', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dispatcher_id: postId, caller_id: callerId, caller_device: dev })
+      }).then(r => r.json()).then(res => {
+        if (callPhase === 'ringing' && res && res.dispatcher_connected === false) {
+          document.getElementById('audioStatus').textContent = 'Диспетчер сейчас не на линии — ожидаем подключения...';
+        }
+      }).catch(() => {});
+    }
+
+    function connectWS() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${location.host}/ws/call/${encodeURIComponent(postId)}?role=caller&cid=${encodeURIComponent(callerId)}`);
+      ws.onopen = () => {
+        updatePeerUI(false, true);
+        if (callPhase === 'ringing') {
+          sendRingSignal();
+        }
+        clearInterval(wsPingIv);
+        wsPingIv = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
+        }, 15000);
+      };
+      ws.onmessage = async (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'pong') return;
+        if (msg.type === 'peer_status') {
+          updatePeerUI(msg.dispatcher_connected, true);
+          if (callPhase === 'ringing') {
+            const qItem = Array.isArray(msg.queue) ? msg.queue.find(q => q.caller_id === callerId) : null;
+            if (qItem && qItem.status === 'queued') {
+              document.getElementById('callStateTitle').textContent = `Вы в очереди (№ ${qItem.position})`;
+              document.getElementById('audioStatus').textContent = 'Линия занята другим вызовом — ожидайте ответа';
+            } else {
+              document.getElementById('callStateTitle').textContent = 'Вызов диспетчера 103...';
+              document.getElementById('audioStatus').textContent = msg.dispatcher_connected
+                ? 'Звонок поступает на компьютер диспетчера...'
+                : 'Диспетчер сейчас не в сети — ожидаем подключения...';
+            }
+          }
+        } else if (msg.type === 'call_queued') {
+          if (msg.caller_id && msg.caller_id !== callerId) return;
+          if (callPhase === 'ringing') {
+            document.getElementById('callStateTitle').textContent = `Вы в очереди (№ ${msg.position || 2})`;
+            document.getElementById('audioStatus').textContent = 'Линия занята другим вызовом — ожидайте ответа';
+          }
+        } else if (msg.type === 'call_ringing_now') {
+          if (msg.caller_id && msg.caller_id !== callerId) return;
+          if (callPhase === 'ringing') {
+            document.getElementById('callStateTitle').textContent = 'Вызов диспетчера 103...';
+            document.getElementById('audioStatus').textContent = 'Ваша очередь подошла — звонок поступает диспетчеру';
+          }
+        } else if (msg.type === 'call_accept') {
+          if (msg.caller_id && msg.caller_id !== callerId) return;
+          stopRingback();
+          callPhase = 'active';
+          document.getElementById('callStateTitle').textContent = 'Разговор с диспетчером 103';
+          document.getElementById('audioStatus').textContent = 'Говорите в микрофон — идёт живой вызов';
+          const tb = document.getElementById('transcriptBox');
+          if (tb) tb.innerHTML = '<div class="text-[var(--color-ink-secondary)] text-center py-2">После звонка здесь появится диалог в реальном времени</div>';
+          const bb = document.getElementById('brigadeBanner');
+          if (bb) bb.classList.add('hidden');
+          startTimer();
+          await startWebRTC();
+          startSTT();
+        } else if (msg.type === 'call_reject' || msg.type === 'call_hangup') {
+          if (msg.caller_id && msg.caller_id !== callerId) return;
+          hangupCall(false);
+          document.getElementById('callStateTitle').textContent = msg.type === 'call_reject' ? 'Вызов отклонён' : 'Звонок завершён';
+        } else if (msg.type === 'rtc_answer' && pc && msg.sdp) {
+          await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+          remoteDescSet = true;
+          while (pendingIce.length) {
+            const c = pendingIce.shift();
+            try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {}
+          }
+        } else if (msg.type === 'rtc_ice' && msg.candidate) {
+          if (pc && remoteDescSet) {
+            try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch (e) {}
+          } else {
+            pendingIce.push(msg.candidate);
+          }
+        } else if (msg.type === 'live_interim') {
+          if (callPhase === 'active' && msg.speaker === 'dispatcher') {
+            const box = document.getElementById('interimBox');
+            if (msg.text && msg.text.trim()) {
+              box.textContent = 'Диспетчер говорит: ' + msg.text.trim();
+              box.classList.remove('hidden');
+            } else if (box.textContent.startsWith('Диспетчер говорит:')) {
+              box.classList.add('hidden');
+            }
+          }
+        } else if (msg.type === 'live_state') {
+          renderLiveState(msg);
+          const box = document.getElementById('interimBox');
+          if (box && box.textContent.startsWith('Диспетчер говорит:')) {
+            box.classList.add('hidden');
+          }
+        }
+      };
+      ws.onclose = () => {
+        clearInterval(wsPingIv);
+        updatePeerUI(false, false);
+        setTimeout(connectWS, 2000);
+      };
+    }
+
+    function startRingback() {
+      stopRingback();
+      try {
+        ringCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const beep = () => {
+          if (callPhase !== 'ringing') return;
+          const osc = ringCtx.createOscillator();
+          const g = ringCtx.createGain();
+          osc.frequency.value = 425;
+          g.gain.value = 0.04;
+          osc.connect(g); g.connect(ringCtx.destination);
+          osc.start();
+          setTimeout(() => { try { osc.stop(); } catch (e) {} }, 450);
+        };
+        beep();
+        ringIv = setInterval(beep, 1800);
+      } catch (e) {}
+    }
+
+    function stopRingback() {
+      clearInterval(ringIv); ringIv = null;
+      if (ringCtx) { ringCtx.close().catch(() => {}); ringCtx = null; }
+    }
+
+    function startTimer() {
+      clearInterval(timerIv);
+      callSec = 0;
+      const el = document.getElementById('callTimer');
+      el.classList.remove('hidden');
+      el.textContent = '00:00';
+      timerIv = setInterval(() => {
+        callSec += 1;
+        el.textContent = fmt(callSec);
+      }, 1000);
+    }
+
+    function startMeter(stream) {
+      stopMeter();
+      try {
+        meterCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (meterCtx.state === 'suspended') meterCtx.resume().catch(() => {});
+        const an = meterCtx.createAnalyser();
+        an.fftSize = 512;
+        meterCtx.createMediaStreamSource(stream).connect(an);
+        const buf = new Float32Array(an.fftSize);
+        const tick = () => {
+          if (callPhase === 'idle') return;
+          an.getFloatTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+          const rms = Math.sqrt(sum / buf.length);
+          const pct = isMuted ? 0 : Math.min(100, Math.round(rms * 420));
+          document.getElementById('micMeterBar').style.width = `${pct}%`;
+
+          if (callPhase === 'active' && !isMuted) {
+            const nowM = Date.now();
+            if (rms > 0.018) {
+              if (!voiceBurstStart || (nowM - voiceLastSoundAt > 700)) {
+                voiceBurstStart = nowM;
+                voiceActiveMs = 0;
+              } else if (voicePrevTickAt > 0) {
+                voiceActiveMs += Math.min(80, Math.max(0, nowM - voicePrevTickAt));
+              }
+              voiceLastSoundAt = nowM;
+            }
+            voicePrevTickAt = nowM;
+            if (sttActiveEngine === 'browser' && sttPref === 'auto') {
+              if (rms > 0.025) {
+                loudFrames += 1;
+                if (loudFrames > 60 && (Date.now() - lastBrowserResultAt > 4000)) {
+                  switchToServerSTT('Переключено на серверные титры (VAD)');
+                }
+              } else if (rms < 0.015) {
+                loudFrames = Math.max(0, loudFrames - 1);
+              }
+            }
+            if (sttActiveEngine === 'server') {
+              processServerVad(stream, rms);
+            }
+          }
+          meterRaf = requestAnimationFrame(tick);
+        };
+        tick();
+      } catch (e) {}
+    }
+
+    function stopMeter() {
+      if (meterRaf) cancelAnimationFrame(meterRaf);
+      meterRaf = null;
+      if (meterCtx) { meterCtx.close().catch(() => {}); meterCtx = null; }
+      document.getElementById('micMeterBar').style.width = '0%';
+    }
+
+    async function startCall() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        document.getElementById('audioStatus').textContent = 'Нужен HTTPS-адрес для доступа к микрофону!';
+        return;
+      }
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+        });
+      } catch (err) {
+        document.getElementById('audioStatus').textContent = 'Нет доступа к микрофону: ' + err.message;
+        return;
+      }
+      callPhase = 'ringing';
+      isMuted = false;
+      spkMuted = false;
+      loudFrames = 0;
+      document.getElementById('btnMute').textContent = 'Микрофон: Вкл';
+      document.getElementById('btnSpk').textContent = 'Динамик: Вкл';
+      document.getElementById('btnStartCall').classList.add('hidden');
+      document.getElementById('activeControls').classList.remove('hidden');
+      document.getElementById('btnSttMode').classList.remove('hidden');
+      document.getElementById('callStateTitle').textContent = 'Вызов диспетчера 103...';
+      document.getElementById('audioStatus').textContent = 'Ожидаем ответа с ноутбука';
+      startMeter(localStream);
+      startRingback();
+      sendRingSignal();
+    }
+
+    async function startWebRTC() {
+      closeRTC();
+      pc = new RTCPeerConnection(pcConfig);
+      remoteDescSet = false;
+      pendingIce = [];
+      if (localStream) {
+        localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+      } else {
+        pc.addTransceiver('audio', { direction: 'recvonly' });
+      }
+      setRtcBadge('Соединение...', false);
+
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate && ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'rtc_ice', candidate: ev.candidate }));
+        }
+      };
+      pc.onconnectionstatechange = () => {
+        if (!pc) return;
+        const st = pc.connectionState;
+        if (st === 'connected') setRtcBadge('Подключён', true);
+        else if (st === 'failed' || st === 'disconnected') setRtcBadge('Сбой сети', false);
+        else setRtcBadge(st, false);
+      };
+      pc.ontrack = (ev) => {
+        const audio = document.getElementById('remoteAudio');
+        if (audio.srcObject !== ev.streams[0]) {
+          audio.srcObject = ev.streams[0];
+          audio.volume = 0.85;
+          audio.muted = spkMuted;
+          audio.play().catch(() => {});
+        }
+      };
+
+      const offer = await pc.createOffer({ offerToReceiveAudio: true });
+      await pc.setLocalDescription(offer);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'rtc_offer', sdp: pc.localDescription }));
+      }
+    }
+
+    function closeRTC() {
+      if (pc) { try { pc.close(); } catch (e) {} pc = null; }
+      remoteDescSet = false;
+      pendingIce = [];
+      const audio = document.getElementById('remoteAudio');
+      audio.srcObject = null;
+    }
+
+    function sendCallerInterim(txt, streamId = '') {
+      if (isMuted || callPhase !== 'active') return;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'caller_interim', text: (txt || '').trim(), stream_id: streamId || '' }));
+      }
+    }
+
+    function calcCallerWpm(txt, sid) {
+      const now = Date.now();
+      const clean = (txt || '').trim();
+      const words = clean.split(/\s+/).filter(Boolean).length;
+      const chars = clean.replace(/\s+/g, '').length;
+      const meta = (sid && utteranceTiming[sid]) ? utteranceTiming[sid] : { startAt: now - 450, lastTextAt: now };
+      const voiceSpanMs = (voiceActiveMs > 180 && (now - voiceLastSoundAt) < 2500) ? voiceActiveMs : 0;
+      const textSpanMs = Math.max(400, meta.lastTextAt - meta.startAt);
+      let speechSec = voiceSpanMs > 0 && Math.abs(textSpanMs - voiceSpanMs) < 3500
+        ? (voiceSpanMs / 1000)
+        : (textSpanMs / 1000);
+      if (speechSec < 0.45) speechSec = 0.45;
+      if (words <= 2) {
+        const syllSec = Math.max(0.45, chars / 12.0);
+        speechSec = Math.min(speechSec, Math.max(syllSec, speechSec * 0.75));
+      }
+      return Math.min(220, Math.max(85, Math.round((words / speechSec) * 60)));
+    }
+
+    function sendTranscript(txt, streamId = null, isFinal = true) {
+      if (isMuted) return;
+      const clean = (txt || '').trim();
+      if (!clean) return;
+      if (isFinal && !streamId && clean === lastSentText) return;
+      if (isFinal) lastSentText = clean;
+      const wpm = calcCallerWpm(clean, streamId);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'caller_transcript', text: clean, wpm, jitter: 1.3, stream_id: streamId, is_final: isFinal }));
+      } else {
+        fetch('/api/live/turn', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dispatcher_id: postId, speaker: 'caller', text: clean, wpm, jitter: 1.3, stream_id: streamId, is_final: isFinal })
+        });
+      }
+      if (isFinal) {
+        utteranceStart = Date.now();
+        voiceBurstStart = 0;
+        voiceActiveMs = 0;
+      }
+    }
+
+    function stopSTT() {
+      clearTimeout(interimFlushTimer);
+      document.getElementById('interimBox').classList.add('hidden');
+      if (recognition) {
+        recognition.onend = null;
+        try { recognition.stop(); } catch (e) {}
+        recognition = null;
+      }
+      vadRecording = false;
+      if (vadRecorder && vadRecorder.state !== 'inactive') {
+        try { vadRecorder.stop(); } catch (e) {}
+      }
+    }
+
+    function updateSttButtonLabel() {
+      const btn = document.getElementById('btnSttMode');
+      if (sttPref === 'off') btn.textContent = 'Титры: Выкл';
+      else if (sttActiveEngine === 'server') btn.textContent = 'Титры: Сервер';
+      else btn.textContent = 'Титры: Браузер';
+    }
+
+    function switchToServerSTT(reason) {
+      if (sttPref === 'off') return;
+      stopSTT();
+      sttActiveEngine = 'server';
+      updateSttButtonLabel();
+      if (reason) document.getElementById('audioStatus').textContent = reason;
+    }
+
+    function cycleSttMode() {
+      if (sttPref === 'auto') sttPref = 'server';
+      else if (sttPref === 'server') sttPref = 'off';
+      else sttPref = 'auto';
+      stopSTT();
+      if (callPhase === 'active' && !isMuted) startSTT();
+      else updateSttButtonLabel();
+    }
+
+    function startSTT() {
+      if (callPhase !== 'active' || isMuted || sttPref === 'off') {
+        sttActiveEngine = sttPref === 'off' ? 'off' : sttActiveEngine;
+        updateSttButtonLabel();
+        return;
+      }
+      if (sttPref === 'server') {
+        switchToServerSTT('Серверные титры (VAD) активны');
+        return;
+      }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        switchToServerSTT('Серверные титры (VAD) активны');
+        return;
+      }
+      sttActiveEngine = 'browser';
+      speechSession += 1;
+      updateSttButtonLabel();
+      const rec = new SR();
+      rec.lang = 'ru-RU';
+      rec.continuous = true;
+      rec.interimResults = true;
+      utteranceStart = Date.now();
+      lastBrowserResultAt = Date.now();
+
+      rec.onresult = (ev) => {
+        if (isMuted || callPhase !== 'active') return;
+        const now = Date.now();
+        lastBrowserResultAt = now;
+        let interim = '';
+        let firstInterimIdx = -1;
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const sid = `c-${speechSession}-${i}`;
+          const rawPiece = (ev.results[i][0].transcript || '').trim();
+          if (rawPiece) {
+            if (!utteranceTiming[sid]) {
+              const vStart = (now - voiceLastSoundAt < 1800 && voiceBurstStart) ? voiceBurstStart : (now - 350);
+              utteranceTiming[sid] = { startAt: vStart, lastTextAt: now, lastText: rawPiece };
+            } else if (utteranceTiming[sid].lastText !== rawPiece) {
+              utteranceTiming[sid].lastTextAt = now;
+              utteranceTiming[sid].lastText = rawPiece;
+            }
+          }
+          if (ev.results[i].isFinal) {
+            clearTimeout(interimFlushTimer);
+            const txt = rawPiece;
+            if (txt && !(committedFinal[sid] && committedText[sid] === txt)) {
+              committedText[sid] = txt;
+              committedFinal[sid] = true;
+              sendTranscript(txt, sid, true);
+            }
+            sendCallerInterim('', sid);
+            document.getElementById('interimBox').classList.add('hidden');
+          } else {
+            if (firstInterimIdx < 0) firstInterimIdx = i;
+            interim += ev.results[i][0].transcript;
+          }
+        }
+        if (interim) {
+          const cleanInterim = interim.trim();
+          const interimSid = `c-${speechSession}-${firstInterimIdx >= 0 ? firstInterimIdx : ev.results.length}`;
+          const box = document.getElementById('interimBox');
+          box.textContent = 'Вы говорите: ' + cleanInterim;
+          box.classList.remove('hidden');
+          if (now - lastInterimSentAt >= 120) {
+            lastInterimSentAt = now;
+            sendCallerInterim(cleanInterim, interimSid);
+          }
+          const prevCommitted = committedText[interimSid] || '';
+          const prevWords = prevCommitted ? prevCommitted.split(/\s+/).filter(Boolean).length : 0;
+          const curWords = cleanInterim ? cleanInterim.split(/\s+/).filter(Boolean).length : 0;
+          if (curWords >= 2 && (curWords - prevWords >= 5 || (now - lastCommitAt >= 1000 && cleanInterim !== prevCommitted))) {
+            lastCommitAt = now;
+            committedText[interimSid] = cleanInterim;
+            sendTranscript(cleanInterim, interimSid, false);
+          }
+          clearTimeout(interimFlushTimer);
+          interimFlushTimer = setTimeout(() => {
+            if (!isMuted && cleanInterim.length >= 2) {
+              committedText[interimSid] = cleanInterim;
+              committedFinal[interimSid] = true;
+              sendTranscript(cleanInterim, interimSid, true);
+              sendCallerInterim('', interimSid);
+              box.classList.add('hidden');
+            }
+          }, 480);
+        }
+      };
+      rec.onend = () => {
+        if (callPhase === 'active' && !isMuted && sttActiveEngine === 'browser' && recognition === rec) {
+          speechSession += 1;
+          try { rec.start(); } catch (e) {}
+        }
+      };
+      rec.onerror = (ev) => {
+        if (['audio-capture', 'not-allowed', 'service-not-allowed', 'network'].includes(ev.error)) {
+          switchToServerSTT('Включены серверные титры (VAD)');
+        }
+      };
+      recognition = rec;
+      try { rec.start(); } catch (e) { switchToServerSTT('Включены серверные титры (VAD)'); }
+    }
+
+    async function uploadVadBlob(blob, streamId, isFinal, speechSec = 0) {
+      if (!blob || blob.size < 1400 || isMuted || callPhase !== 'active') return;
+      const box = document.getElementById('interimBox');
+      if (box && !isFinal) {
+        box.textContent = 'Потоковая расшифровка речи...';
+        box.classList.remove('hidden');
+      }
+      const fd = new FormData();
+      fd.append('audio', blob, 'speech.webm');
+      fd.append('dispatcher_id', postId);
+      fd.append('speaker', 'caller');
+      fd.append('wpm', '132');
+      fd.append('jitter', '1.3');
+      fd.append('stream_id', streamId);
+      fd.append('is_final', isFinal ? 'true' : 'false');
+      fd.append('speech_sec', String(speechSec > 0 ? speechSec.toFixed(2) : '0'));
+      try { await fetch('/api/live/audio_turn', { method: 'POST', body: fd }); } catch (e) {}
+      if (isFinal && box) box.classList.add('hidden');
+    }
+
+    function processServerVad(stream, rms) {
+      const now = Date.now();
+      if (rms > 0.025) {
+        vadLastSoundAt = now;
+        if (!vadRecording) {
+          vadRecording = true;
+          vadStartAt = now;
+          vadChunks = [];
+          vadSeq += 1;
+          vadStreamId = `cvad-${vadSeq}`;
+          try {
+            vadRecorder = new MediaRecorder(stream);
+            vadRecorder.ondataavailable = (e) => {
+              if (e.data && e.data.size > 0) {
+                vadChunks.push(e.data);
+                if (vadRecording && !vadUploading && !isMuted && callPhase === 'active') {
+                  vadUploading = true;
+                  const snap = new Blob(vadChunks, { type: vadRecorder?.mimeType || 'audio/webm' });
+                  const vadSec = Math.max(0.6, (Math.max(vadLastSoundAt, Date.now()) - vadStartAt) / 1000);
+                  uploadVadBlob(snap, vadStreamId, false, vadSec).finally(() => { vadUploading = false; });
+                }
+              }
+            };
+            vadRecorder.onstop = async () => {
+              const blob = new Blob(vadChunks, { type: vadRecorder?.mimeType || 'audio/webm' });
+              const sid = vadStreamId;
+              const vadSec = Math.max(0.6, ((vadLastSoundAt || Date.now()) - vadStartAt) / 1000);
+              vadChunks = [];
+              await uploadVadBlob(blob, sid, true, vadSec);
+            };
+            vadRecorder.start(1100);
+          } catch (e) { vadRecording = false; }
+        } else if (now - vadStartAt > 7000) {
+          vadRecording = false;
+          if (vadRecorder && vadRecorder.state !== 'inactive') try { vadRecorder.stop(); } catch (e) {}
+        }
+      } else if (vadRecording && (now - vadLastSoundAt > 480)) {
+        vadRecording = false;
+        if (vadRecorder && vadRecorder.state !== 'inactive') try { vadRecorder.stop(); } catch (e) {}
+      }
+    }
+
+    function toggleMute() {
+      if (!localStream) return;
+      isMuted = !isMuted;
+      localStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+      document.getElementById('btnMute').textContent = isMuted ? 'Микрофон: Выкл' : 'Микрофон: Вкл';
+      if (isMuted) {
+        stopSTT();
+      } else if (callPhase === 'active') {
+        startSTT();
+      }
+    }
+
+    function toggleSpeaker() {
+      spkMuted = !spkMuted;
+      document.getElementById('remoteAudio').muted = spkMuted;
+      document.getElementById('btnSpk').textContent = spkMuted ? 'Динамик: Выкл' : 'Динамик: Вкл';
+    }
+
+    function hangupCall(notifyServer) {
+      callPhase = 'idle';
+      isMuted = false;
+      stopRingback();
+      clearInterval(timerIv);
+      stopSTT();
+      stopMeter();
+      closeRTC();
+      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+      if (notifyServer && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'call_hangup', caller_id: callerId }));
+      }
+      document.getElementById('callTimer').classList.add('hidden');
+      document.getElementById('rtcBadge').classList.add('hidden');
+      document.getElementById('btnSttMode').classList.add('hidden');
+      document.getElementById('activeControls').classList.add('hidden');
+      document.getElementById('btnStartCall').classList.remove('hidden');
+      document.getElementById('callStateTitle').textContent = 'Готов позвонить в 103';
+      document.getElementById('audioStatus').textContent = 'Нажмите кнопку ниже для голосового вызова';
+    }
+
+    function sendManualText(e) {
+      e.preventDefault();
+      const inp = document.getElementById('manualTextInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'caller_transcript', text: txt, wpm: 132, jitter: 1.2 }));
+      } else {
+        fetch('/api/live/turn', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dispatcher_id: postId, speaker: 'caller', text: txt, wpm: 132, jitter: 1.2 })
+        });
+      }
+      inp.value = '';
+    }
+
+    function renderLiveState(state) {
+      const box = document.getElementById('transcriptBox');
+      if (Array.isArray(state.transcript) && state.transcript.length > 0) {
+        const wasNearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 36;
+        box.innerHTML = state.transcript.map((t, idx) => {
+          const isDisp = t.speaker === 'dispatcher';
+          return `<div class="pulse-transcript-fragment rounded-lg p-2 border ${isDisp ? 'bg-[var(--color-surface-subtle)] border-[var(--color-border)]' : 'bg-[var(--color-warning-soft)] border-[rgb(128_82_12/20%)]'}">
+            <div class="flex items-center justify-between text-xs font-semibold mb-0.5">
+              <span class="${isDisp ? 'text-[var(--color-info-ink)]' : 'text-[var(--color-warning-ink)]'}">${isDisp ? 'Диспетчер' : 'Вы (Заявитель)'}</span>
+              <span class="font-mono tabular text-[var(--color-ink-secondary)]">#${String(idx + 1).padStart(2, '0')}</span>
+            </div>
+            <div class="text-[var(--color-ink)] leading-snug">${t.text.replace(/</g, '&lt;')}</div>
+          </div>`;
+        }).join('');
+        if (wasNearBottom) box.scrollTop = box.scrollHeight;
+      } else {
+        box.innerHTML = '<div class="text-[var(--color-ink-secondary)] text-center py-2">После звонка здесь появится диалог в реальном времени</div>';
+      }
+      const bBanner = document.getElementById('brigadeBanner');
+      if (state.brigade || (state.pre_arrival && state.pre_arrival.length)) {
+        bBanner.classList.remove('hidden');
+        document.getElementById('brigadeTitle').textContent = state.brigade
+          ? `Выехала: ${state.brigade}${state.dispatched_at ? ' (' + state.dispatched_at + ')' : ''}`
+          : (state.triage_title || 'Рекомендации диспетчера');
+        document.getElementById('preArrivalList').innerHTML = (state.pre_arrival || []).slice(0, 2)
+          .map(x => `<li>${x.replace(/</g, '&lt;')}</li>`).join('');
+      } else {
+        bBanner.classList.add('hidden');
+      }
+    }
+
+    connectWS();
+  </script>
+</body>
+</html>

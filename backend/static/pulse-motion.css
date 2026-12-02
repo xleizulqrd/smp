@@ -1,0 +1,264 @@
+/*
+  ПУЛЬС 112 — правила анимации кнопок и состояний интерфейса.
+  Адаптировано из 04_анимация_кнопок.css и 05_анимация_проекта.css.
+  Анимируются только opacity, transform, background-color, border-color и box-shadow (без layout shift).
+*/
+
+/* ═══ КНОПКИ ═══ */
+.pulse-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--motion-normal) var(--ease-standard),
+              border-color var(--motion-normal) var(--ease-standard),
+              color var(--motion-normal) var(--ease-standard),
+              box-shadow var(--motion-normal) var(--ease-standard),
+              transform var(--motion-fast) var(--ease-standard);
+}
+
+.pulse-btn--compact {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.pulse-btn--primary {
+  color: var(--color-on-primary);
+  background-color: var(--color-action-primary);
+}
+.pulse-btn--primary:hover:not(:disabled) {
+  background-color: var(--color-action-primary-hover);
+  box-shadow: 0 3px 8px rgb(16 16 100 / 18%);
+}
+.pulse-btn--primary:active:not(:disabled) {
+  background-color: var(--color-action-primary-pressed);
+  transform: scale(0.985);
+}
+
+.pulse-btn--secondary {
+  color: var(--color-ink);
+  background-color: var(--color-surface);
+  border-color: var(--color-border-strong);
+}
+.pulse-btn--secondary:hover:not(:disabled) {
+  background-color: var(--color-surface-subtle);
+  border-color: var(--color-border-hover);
+}
+.pulse-btn--secondary:active:not(:disabled) {
+  background-color: var(--color-surface-pressed);
+  transform: scale(0.985);
+}
+
+.pulse-btn--ghost {
+  color: var(--color-ink);
+  background-color: transparent;
+}
+.pulse-btn--ghost:hover:not(:disabled) {
+  background-color: var(--color-surface-subtle);
+}
+.pulse-btn--ghost:active:not(:disabled) {
+  background-color: var(--color-surface-pressed);
+}
+
+.pulse-btn--destructive {
+  color: var(--color-critical-ink);
+  background-color: var(--color-surface);
+  border-color: var(--color-action-critical);
+}
+.pulse-btn--destructive:hover:not(:disabled) {
+  color: var(--color-on-critical);
+  background-color: var(--color-action-critical);
+}
+.pulse-btn--destructive:active:not(:disabled) {
+  background-color: var(--color-action-critical-pressed);
+  transform: scale(0.985);
+}
+
+.pulse-btn:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.pulse-btn:disabled,
+.pulse-btn[aria-disabled="true"] {
+  color: var(--color-ink-secondary);
+  background-color: #E4E6F0;
+  border-color: transparent;
+  box-shadow: none;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.pulse-btn[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.92;
+}
+
+.pulse-btn__spinner {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: pulse-button-spin 700ms linear infinite;
+}
+@keyframes pulse-button-spin {
+  to { transform: rotate(360deg); }
+}
+
+.pulse-icon-button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--color-ink);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color var(--motion-normal) var(--ease-standard),
+              border-color var(--motion-normal) var(--ease-standard),
+              transform var(--motion-fast) var(--ease-standard);
+}
+.pulse-icon-button:hover:not(:disabled) {
+  background-color: var(--color-surface-subtle);
+  border-color: var(--color-border-hover);
+}
+.pulse-icon-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.pulse-icon-button:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+/* ═══ СОСТОЯНИЯ ИНТЕРФЕЙСА (конечные анимации) ═══ */
+.pulse-motion-surface {
+  transition: background-color var(--motion-normal) var(--ease-standard),
+              border-color var(--motion-normal) var(--ease-standard),
+              color var(--motion-normal) var(--ease-standard),
+              box-shadow var(--motion-normal) var(--ease-standard),
+              opacity var(--motion-normal) var(--ease-standard),
+              transform var(--motion-normal) var(--ease-standard);
+}
+
+/* Новый входящий вызов: мягкий вход + максимум 2 цикла индикатора */
+.pulse-call-arrival {
+  animation: pulse-call-arrive 360ms var(--ease-standard) 1 both;
+}
+@keyframes pulse-call-arrive {
+  0% { opacity: 0.72; transform: translateY(4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.pulse-live-indicator {
+  position: relative;
+  isolation: isolate;
+}
+.pulse-live-indicator::after {
+  position: absolute;
+  z-index: -1;
+  inset: -5px;
+  border: 1px solid var(--color-action-critical);
+  border-radius: inherit;
+  content: "";
+  opacity: 0;
+  transform: scale(0.88);
+  animation: pulse-live-ring 850ms ease-out 2;
+}
+@keyframes pulse-live-ring {
+  0% { opacity: 0.35; transform: scale(0.88); }
+  100% { opacity: 0; transform: scale(1.2); }
+}
+
+/* Новая реплика стенограммы */
+.pulse-transcript-fragment {
+  animation: pulse-fragment-in 180ms var(--ease-standard) both;
+}
+@keyframes pulse-fragment-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Появление AI-подсказки и обновление статуса */
+.pulse-ai-result {
+  animation: pulse-ai-result-in 220ms var(--ease-standard) both;
+}
+@keyframes pulse-ai-result-in {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
+}
+
+.pulse-notice-enter {
+  animation: pulse-notice-in 200ms var(--ease-standard) both;
+}
+@keyframes pulse-notice-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.pulse-status-change {
+  animation: pulse-status-in 180ms ease-out both;
+}
+@keyframes pulse-status-in {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+
+/* Строки выбора бригады без скачка */
+.pulse-dispatch-row {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.pulse-dispatch-row:hover {
+  background-color: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+}
+.pulse-dispatch-row[data-recommended="true"] {
+  background-color: var(--color-success-row);
+  border-color: var(--color-success-row-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .pulse-call-arrival,
+  .pulse-live-indicator::after,
+  .pulse-transcript-fragment,
+  .pulse-ai-result,
+  .pulse-notice-enter,
+  .pulse-status-change,
+  .pulse-btn__spinner {
+    animation: none !important;
+  }
+  .pulse-btn:active:not(:disabled),
+  .pulse-icon-button:active {
+    transform: none;
+  }
+  .pulse-btn__spinner {
+    border-right-color: currentColor;
+    opacity: 0.7;
+  }
+}

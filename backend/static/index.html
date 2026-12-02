@@ -1,0 +1,3501 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>АИС СМП-103 · Интеллектуальный контур диспетчерской</title>
+  <script src="/static/vendor/tailwindcss.js"></script>
+  <script src="/static/vendor/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Arial', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            surface: {
+              0: '#F1F1F8',
+              1: '#FFFFFF',
+              2: '#F8F9FC',
+              3: '#EEF0F8',
+              4: '#E4E6F0',
+            },
+            line: {
+              1: '#E4E6F0',
+              2: '#D6D9E8',
+              3: '#BFC4D8',
+            },
+            txt: {
+              primary: '#22223A',
+              secondary: '#747B94',
+              tertiary: '#747B94',
+              ghost: '#747B94',
+            },
+          },
+          animation: {
+            'fade-in': 'fadeIn .18s cubic-bezier(.2,.7,.2,1) forwards',
+            'slide-up': 'slideUp .2s cubic-bezier(.2,.7,.2,1) forwards',
+          },
+          keyframes: {
+            fadeIn: { from: { opacity: '0' }, to: { opacity: '1' } },
+            slideUp: { from: { opacity: '0', transform: 'translateY(4px)' }, to: { opacity: '1', transform: 'translateY(0)' } },
+          },
+        }
+      }
+    }
+  </script>
+  <script src="/static/vendor/react.production.min.js"></script>
+  <script src="/static/vendor/react-dom.production.min.js"></script>
+  <script src="/static/vendor/babel.min.js"></script>
+  <link rel="stylesheet" href="/static/pulse-tokens.css">
+  <link rel="stylesheet" href="/static/pulse-motion.css">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      background: var(--color-canvas);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      margin: 0;
+      overflow-x: hidden;
+    }
+    .glass {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      box-shadow: var(--shadow-card);
+    }
+    .glass-elevated {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      box-shadow: var(--shadow-popover);
+    }
+    .glow-red { border-color: var(--color-action-critical) !important; box-shadow: var(--shadow-card); }
+    .glow-amber { border-color: var(--color-warning) !important; box-shadow: var(--shadow-card); }
+    .glow-green { border-color: var(--color-success-row-border) !important; box-shadow: var(--shadow-card); }
+    .ring-track { stroke: var(--color-border); }
+    .tag-pill { transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
+  </style>
+</head>
+<body class="bg-surface-0 text-txt-primary min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    /* ═══════════════════ SVG ICON SYSTEM ═══════════════════ */
+    const Icon = ({ name, className = "w-4 h-4" }) => {
+      const p = { className, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "1.75", strokeLinecap: "round", strokeLinejoin: "round" };
+      const icons = {
+        activity: <svg {...p}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg>,
+        mic: <svg {...p}><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>,
+        phone: <svg {...p}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>,
+        shield: <svg {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>,
+        alert: <svg {...p}><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>,
+        check: <svg {...p}><polyline points="20 6 9 17 4 12"/></svg>,
+        play: <svg {...p}><polygon points="6 3 20 12 6 21 6 3"/></svg>,
+        users: <svg {...p}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
+        wind: <svg {...p}><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg>,
+        file: <svg {...p}><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>,
+        help: <svg {...p}><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>,
+        coffee: <svg {...p}><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><line x1="6" x2="6" y1="2" y2="4"/><line x1="10" x2="10" y1="2" y2="4"/><line x1="14" x2="14" y1="2" y2="4"/></svg>,
+        x: <svg {...p}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>,
+        send: <svg {...p}><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>,
+        zap: <svg {...p}><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
+        clock: <svg {...p}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
+        brain: <svg {...p}><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-1.98-3A2.5 2.5 0 0 0 14.5 2Z"/></svg>,
+        chevDown: <svg {...p}><polyline points="6 9 12 15 18 9"/></svg>,
+        chevUp: <svg {...p}><polyline points="18 15 12 9 6 15"/></svg>,
+        radio: <svg {...p}><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>,
+        gauge: <svg {...p}><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>,
+        truck: <svg {...p}><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>,
+        download: <svg {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>,
+        firstAid: <svg {...p}><path d="M12 6v12"/><path d="M6 12h12"/><rect width="18" height="18" x="3" y="3" rx="3"/></svg>,
+        phoneCall: <svg {...p}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/><path d="M14.05 2a9 9 0 0 1 8 7.94"/><path d="M14.05 6A5 5 0 0 1 18 10"/></svg>,
+      };
+      return icons[name] || null;
+    };
+
+    /* ═══════════════════ RING METER ═══════════════════ */
+    function RingMeter({ value = 0, size = 88, strokeW = 6, color = '#18B5C7' }) {
+      const r = (size - strokeW) / 2;
+      const circ = 2 * Math.PI * r;
+      const offset = circ - (Math.min(100, Math.max(0, value)) / 100) * circ;
+      return (
+        <svg width={size} height={size} className="transform -rotate-90">
+          <circle cx={size/2} cy={size/2} r={r} fill="none" className="ring-track" strokeWidth={strokeW} />
+          <circle
+            cx={size/2} cy={size/2} r={r} fill="none"
+            stroke={color} strokeWidth={strokeW}
+            strokeDasharray={circ} strokeDashoffset={offset}
+            strokeLinecap="round"
+            style={{ transition: 'stroke-dashoffset 0.6s ease, stroke 0.4s ease' }}
+          />
+        </svg>
+      );
+    }
+
+    /* ═══════════════════ SPARKLINE ═══════════════════ */
+    function Sparkline({ data, color = "#101064", height = 42 }) {
+      if (!data || data.length === 0) data = [20, 20];
+      else if (data.length === 1) data = [data[0], data[0]];
+      const w = 200, h = height;
+      const pts = data.map((val, i) => {
+        const x = (i / (data.length - 1)) * w;
+        const y = h - ((Math.min(100, Math.max(0, val))) / 100) * (h - 8) - 4;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+      const fillPts = `0,${h} ${pts.join(' ')} ${w},${h}`;
+      const gradId = `spk-${color.replace('#','')}`;
+      return (
+        <svg viewBox={`0 0 ${w} ${h}`} className="w-full overflow-visible" style={{ height: `${h}px` }}>
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={color} stopOpacity="0.25" />
+              <stop offset="100%" stopColor={color} stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <polygon fill={`url(#${gradId})`} points={fillPts} />
+          <polyline fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={pts.join(' ')} />
+          <circle cx={w} cy={h - (Math.min(100,Math.max(0,data[data.length-1]))/100)*(h-8)-4} r="3" fill={color} />
+        </svg>
+      );
+    }
+
+    /* ═══════════════════ BREATHING MODAL 4-7-8 (PORTAL) ═══════════════════ */
+    function BreathingModal({ isOpen, onClose }) {
+      const [phase, setPhase] = useState('ВДОХ');
+      const [secondsLeft, setSecondsLeft] = useState(4);
+      const [totalSec, setTotalSec] = useState(4);
+      const onCloseRef = useRef(onClose);
+      onCloseRef.current = onClose;
+
+      useEffect(() => {
+        if (!isOpen) return;
+        let p = 'ВДОХ', left = 4, tot = 4;
+        setPhase('ВДОХ'); setSecondsLeft(4); setTotalSec(4);
+        const iv = setInterval(() => {
+          left -= 1;
+          if (left <= 0) {
+            if (p === 'ВДОХ') { p = 'ЗАДЕРЖКА'; left = 7; tot = 7; }
+            else if (p === 'ЗАДЕРЖКА') { p = 'ВЫДОХ'; left = 8; tot = 8; }
+            else { p = 'ВДОХ'; left = 4; tot = 4; }
+            setPhase(p);
+            setTotalSec(tot);
+          }
+          setSecondsLeft(left);
+        }, 1000);
+        const onEsc = (e) => { if (e.key === 'Escape') onCloseRef.current(); };
+        window.addEventListener('keydown', onEsc);
+        return () => { clearInterval(iv); window.removeEventListener('keydown', onEsc); };
+      }, [isOpen]);
+
+      if (!isOpen) return null;
+
+      const info = {
+        'ВДОХ': { text: 'Медленный глубокий вдох через нос', color: '#087E8D', scale: 1.06 },
+        'ЗАДЕРЖКА': { text: 'Спокойная задержка дыхания, расслабьте плечи', color: '#80520C', scale: 1.03 },
+        'ВЫДОХ': { text: 'Плавный полный выдох через рот', color: '#0C6C87', scale: 0.94 },
+      }[phase];
+
+      const progressPct = Math.round(((totalSec - secondsLeft + 1) / totalSec) * 100);
+      const r = 84, circ = 2 * Math.PI * r;
+      const offset = circ - (progressPct / 100) * circ;
+
+      return ReactDOM.createPortal(
+        <div
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="breathing-modal-title"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#22223A]/45 animate-fade-in p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="pulse-card-elevated w-full max-w-md p-7 flex flex-col items-center relative animate-slide-up"
+          >
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Закрыть окно дыхательной паузы"
+              className="pulse-icon-button absolute top-4 right-4"
+            >
+              <Icon name="x" className="w-4 h-4" />
+            </button>
+
+            <span className="pulse-chip pulse-chip--success text-[12px]">
+              Восстановление ритма · 4-7-8
+            </span>
+            <h2 id="breathing-modal-title" className="sr-only">Дыхательная пауза 4-7-8</h2>
+
+            <div className="relative my-7 flex items-center justify-center" style={{ width: 200, height: 200 }}>
+              <div
+                className="absolute inset-4 rounded-full transition-transform duration-1000 ease-in-out"
+                style={{
+                  transform: `scale(${info.scale})`,
+                  background: `radial-gradient(circle, ${info.color}18 0%, ${info.color}05 62%, transparent 75%)`,
+                }}
+              />
+              <svg width="200" height="200" className="transform -rotate-90 relative z-10">
+                <circle cx="100" cy="100" r={r} fill="none" stroke="var(--color-border)" strokeWidth="6" />
+                <circle
+                  cx="100" cy="100" r={r} fill="none"
+                  stroke={info.color} strokeWidth="6" strokeLinecap="round"
+                  strokeDasharray={circ} strokeDashoffset={offset}
+                  style={{ transition: 'stroke-dashoffset 0.85s linear, stroke 0.3s ease' }}
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center z-20">
+                <span className="font-mono text-6xl font-bold tabular text-txt-primary leading-none">{secondsLeft}</span>
+                <span className="text-xs font-bold uppercase tracking-[0.16em] mt-2" style={{ color: info.color }}>{phase}</span>
+              </div>
+            </div>
+
+            <p className="text-sm font-semibold text-txt-primary text-center">{info.text}</p>
+            <p className="text-xs text-txt-secondary mt-1.5 text-center">Стабилизирует ЧСС и темп речи за 1–2 цикла</p>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="pulse-btn pulse-btn--secondary mt-6 w-full"
+            >
+              Завершить и вернуться на линию (F8)
+            </button>
+          </div>
+        </div>,
+        document.body
+      );
+    }
+
+    /* ═══════════════════ DISPATCH BRIGADE MODAL ═══════════════════ */
+    function DispatchModal({ isOpen, onClose, brigades, callCard, hasAddress = false, isCallActive = false, onConfirmDispatch, isDispatching }) {
+      const onCloseRef = useRef(onClose);
+      onCloseRef.current = onClose;
+
+      useEffect(() => {
+        if (!isOpen) return;
+        const onEsc = (e) => { if (e.key === 'Escape') onCloseRef.current(); };
+        window.addEventListener('keydown', onEsc);
+        return () => window.removeEventListener('keydown', onEsc);
+      }, [isOpen]);
+
+      if (!isOpen) return null;
+
+      const recProfileClean = (callCard?.triage?.recommended_brigade && !callCard.triage.recommended_brigade.toLowerCase().includes('определяется'))
+        ? callCard.triage.recommended_brigade.toLowerCase()
+        : '';
+      const recommendedId = recProfileClean
+        ? (brigades.find(b => b.status === 'available' && (b.profile || '').toLowerCase().includes(recProfileClean.split(' ')[0]))?.id || null)
+        : null;
+
+      return (
+        <div
+          onClick={onClose}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dispatch-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#22223A]/45 animate-fade-in p-4"
+        >
+          <div onClick={(e) => e.stopPropagation()} className="pulse-card-elevated p-6 max-w-xl w-full animate-slide-up space-y-4">
+            <div className="flex items-center justify-between border-b border-line-1 pb-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-[var(--color-info-soft)] flex items-center justify-center shrink-0">
+                  <Icon name="truck" className="w-5 h-5 text-[var(--color-action-primary)]" />
+                </div>
+                <div>
+                  <h2 id="dispatch-modal-title" className="text-base font-bold text-txt-primary">Назначение бригады СМП (F2)</h2>
+                  <div className="text-xs text-txt-secondary">
+                    Рекомендуемый профиль: {callCard?.triage?.recommended_brigade || 'Подбор по профилю и времени доезда'}
+                  </div>
+                </div>
+              </div>
+              <button type="button" onClick={onClose} aria-label="Закрыть окно назначения бригады" className="pulse-icon-button">
+                <Icon name="x" className="w-4 h-4" />
+              </button>
+            </div>
+
+            {callCard?.address && (
+              <div className="pulse-card-subtle px-3 py-2 text-xs flex items-center justify-between gap-2">
+                <span className="text-txt-secondary">Адрес выезда:</span>
+                <span className="font-semibold text-txt-primary truncate">{callCard.address}</span>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              {brigades.length === 0 ? (
+                <div className="pulse-card-subtle p-4 text-center text-xs text-txt-secondary">
+                  Список бригад пока пуст.
+                </div>
+              ) : brigades.map(b => {
+                const avail = b.status === 'available';
+                const isRec = b.id === recommendedId;
+                return (
+                  <div
+                    key={b.id}
+                    data-recommended={isRec ? 'true' : 'false'}
+                    className="pulse-dispatch-row p-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-txt-primary">{b.callsign}</span>
+                        {isRec && (
+                          <span className="pulse-chip pulse-chip--success text-[12px]">
+                            ✓ Рекомендована
+                          </span>
+                        )}
+                        <span className={`pulse-chip text-[12px] ${avail ? 'pulse-chip--success' : 'pulse-chip--warning'}`}>
+                          <span>{avail ? '✓' : '•'}</span>
+                          <span>{avail ? 'Свободна' : 'На вызове'}</span>
+                        </span>
+                      </div>
+                      <div className="text-xs text-txt-secondary mt-1">
+                        {b.profile} · {b.station}
+                        {isRec && ' · минимальное время прибытия'}
+                      </div>
+                      <div className="text-xs font-mono tabular text-txt-secondary mt-0.5">
+                        {b.crew_lead} · {hasAddress ? `${b.distance_km} км · Доезд ~${b.eta_minutes} мин` : 'Расчёт доезда после указания адреса'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!avail || isDispatching || !isCallActive || !hasAddress}
+                      title={!avail ? 'Бригада на вызове' : !isCallActive ? 'Звонок не начат' : !hasAddress ? 'Адрес не указан' : undefined}
+                      aria-busy={isDispatching ? 'true' : undefined}
+                      onClick={() => onConfirmDispatch(b.id)}
+                      className={`pulse-btn pulse-btn--compact shrink-0 ${isRec && avail && isCallActive && hasAddress ? 'pulse-btn--primary' : 'pulse-btn--secondary'}`}
+                    >
+                      {isDispatching && <span className="pulse-btn__spinner" aria-hidden="true" />}
+                      <span>{isDispatching ? 'Назначаем…' : 'Направить бригаду'}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-line-1">
+              <button
+                type="button"
+                disabled={isDispatching || !isCallActive || !hasAddress}
+                title={!isCallActive ? 'Звонок не начат' : !hasAddress ? 'Адрес не указан' : undefined}
+                aria-busy={isDispatching ? 'true' : undefined}
+                onClick={() => onConfirmDispatch(null)}
+                className="pulse-btn pulse-btn--primary"
+              >
+                {isDispatching && <span className="pulse-btn__spinner" aria-hidden="true" />}
+                <span>{isDispatching ? 'Направляем бригаду…' : 'Вызвать оптимальную бригаду'}</span>
+              </button>
+              <button type="button" onClick={onClose} className="pulse-btn pulse-btn--secondary">
+                Отмена
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /* ═══════════════════ EMOTIONAL SHIELD WIDGET ═══════════════════ */
+    function EmotionalShieldWidget({ stress, stressHistory, showBreathing, setShowBreathing }) {
+      const score = stress?.score ?? 22;
+      const zone = stress?.zone ?? 'GREEN';
+      const wpm = stress?.speech_rate_wpm ?? 122;
+      const jitter = stress?.pitch_jitter_pct ?? 0.9;
+      const load = stress?.cognitive_load_index ?? 0.22;
+
+      const isRed = zone === 'RED', isYellow = zone === 'YELLOW';
+      const accent = isRed ? '#C03C50' : isYellow ? '#F1B84B' : '#18B5C7';
+      const textAccent = isRed ? '#A33148' : isYellow ? '#80520C' : '#087E8D';
+      const zoneBadge = isRed ? { text: '! Перегрузка', cls: 'pulse-chip--urgent' }
+                      : isYellow ? { text: '▲ Напряжение', cls: 'pulse-chip--warning' }
+                      : { text: '✓ Норма', cls: 'pulse-chip--success' };
+
+      return (
+        <div className={`pulse-card p-4 space-y-3.5 pulse-motion-surface ${isRed ? 'border-[var(--color-action-critical)]' : isYellow ? 'border-[var(--color-warning)]' : ''}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[var(--color-info-soft)] flex items-center justify-center shrink-0">
+                <Icon name="shield" className="w-4 h-4 text-[var(--color-info-ink)]" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-txt-primary">Эмоциональный щит</div>
+                <div className="text-xs text-txt-secondary">Нагрузка и речь оператора</div>
+              </div>
+            </div>
+            <span className={`pulse-chip pulse-status-change ${zoneBadge.cls}`}>
+              {zoneBadge.text}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <div className="relative shrink-0">
+              <RingMeter value={score} size={86} strokeW={6} color={accent} />
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="font-mono text-2xl font-bold tabular" style={{ color: textAccent }}>{score}</span>
+                <span className="text-xs text-txt-secondary font-medium">%</span>
+              </div>
+            </div>
+            <div className="flex-1 min-w-0">
+              <Sparkline data={stressHistory} color={textAccent} height={42} />
+              <div className="text-xs text-txt-secondary mt-1">Динамика нагрузки за смену</div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            {[
+              { label: 'Темп', value: `${Math.round(wpm)}`, unit: 'сл/м', warn: wpm > 150, tip: 'Скорость речи оператора (норма 110–140)' },
+              { label: 'Джиттер F0', value: jitter.toFixed(1), unit: '%', warn: jitter > 3.0, tip: 'Нестабильность основного тона голоса F0 (%)' },
+              { label: 'Когн. нагр.', value: `${Math.round(load * 100)}`, unit: '%', warn: false, tip: 'Интегральная когнитивная нагрузка' },
+            ].map((m, i) => (
+              <div key={i} title={m.tip} className="pulse-card-subtle p-2 text-center cursor-help">
+                <div className="text-xs text-txt-secondary font-medium">{m.label}</div>
+                <div className={`font-mono text-xs font-bold tabular mt-0.5 ${m.warn ? 'text-[var(--color-critical-ink)]' : 'text-txt-primary'}`}>
+                  {m.value}<span className="text-xs text-txt-secondary font-normal ml-0.5">{m.unit}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {(isYellow || isRed) && (
+            <div className={`rounded-lg p-2.5 text-xs border ${isRed ? 'bg-[var(--color-critical-soft)] border-[rgb(192_60_80/25%)] text-[var(--color-critical-ink)]' : 'bg-[var(--color-warning-soft)] border-[rgb(128_82_12/22%)] text-[var(--color-warning-ink)]'}`}>
+              <div className="font-bold mb-1">Рекомендации по снижению нагрузки:</div>
+              <ul className="space-y-0.5">
+                <li>• Снизьте темп речи до 120 сл/мин, делайте паузу перед вопросом</li>
+                {isRed && <li>• Выполните дыхательный цикл 4-7-8 или запросите перерыв 15 мин</li>}
+              </ul>
+            </div>
+          )}
+
+          {isRed && (
+            <button
+              type="button"
+              onClick={() => setShowBreathing(true)}
+              className="pulse-btn pulse-btn--primary w-full"
+            >
+              <Icon name="wind" className="w-4 h-4" />
+              <span>Включить дыхательную паузу 4-7-8 (F8)</span>
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    /* ═══════════════════ ARCHIVE DETAIL MODAL ═══════════════════ */
+    function ArchiveDetailModal({ call, onClose }) {
+      const onCloseRef = useRef(onClose);
+      onCloseRef.current = onClose;
+
+      useEffect(() => {
+        if (!call) return;
+        const onEsc = (e) => { if (e.key === 'Escape') onCloseRef.current(); };
+        window.addEventListener('keydown', onEsc);
+        return () => window.removeEventListener('keydown', onEsc);
+      }, [call]);
+
+      if (!call) return null;
+      return (
+        <div onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="archive-modal-title" className="fixed inset-0 z-50 flex items-center justify-center bg-[#22223A]/45 animate-fade-in p-4">
+          <div onClick={(e) => e.stopPropagation()} className="pulse-card-elevated p-6 max-w-2xl w-full max-h-[85vh] flex flex-col animate-slide-up">
+            <div className="flex items-center justify-between border-b border-line-1 pb-3 shrink-0 gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 id="archive-modal-title" className="font-mono text-sm font-bold text-txt-primary tabular">{call.call_id}</h2>
+                  <span className="pulse-chip pulse-chip--ai font-mono text-xs">МКБ-10: {call.icd10}</span>
+                  <span className="text-xs font-mono tabular text-txt-secondary">{call.timestamp}</span>
+                </div>
+                <div className="text-xs text-txt-secondary mt-1">{call.address} · {call.patient_summary}</div>
+              </div>
+              <button type="button" onClick={onClose} aria-label="Закрыть карточку вызова" className="pulse-icon-button shrink-0">
+                <Icon name="x" className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto py-4 space-y-4 pr-1 text-xs">
+              <div className="pulse-ai-surface p-3">
+                <div className="text-xs font-semibold text-[var(--color-ai-ink)] mb-1">Обоснование триажа</div>
+                <div className="text-txt-primary leading-relaxed">{call.xai_reason || call.chief_complaint}</div>
+                <div className="text-xs text-[var(--color-info-ink)] mt-1.5 font-semibold">Назначено: {call.brigade_assigned} ({call.outcome_status})</div>
+              </div>
+
+              {call.facts?.length > 0 && (
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-txt-secondary mb-1.5">Извлечённые факты</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {call.facts.map((f, i) => (
+                      <span key={i} className="pulse-chip pulse-chip--neutral">
+                        <span className="text-txt-secondary font-normal">{f.label}:</span>
+                        <span className="font-semibold text-txt-primary">{f.value}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-txt-secondary mb-1.5">Стенограмма вызова ({call.transcript?.length || 0} реплик)</div>
+                <div className="space-y-2 pulse-card-subtle p-3">
+                  {call.transcript?.length ? call.transcript.map((t, i) => {
+                    const isDisp = t.speaker === 'dispatcher';
+                    return (
+                      <div key={i} className={`rounded-lg p-2.5 border ${isDisp ? 'bg-[var(--color-surface)] border-[var(--color-border)]' : 'bg-[var(--color-warning-soft)] border-[rgb(128_82_12/20%)]'}`}>
+                        <div className="flex items-center justify-between text-xs font-semibold mb-1">
+                          <span className={isDisp ? 'text-[var(--color-info-ink)]' : 'text-[var(--color-warning-ink)]'}>
+                            {isDisp ? 'Диспетчер' : 'Заявитель'}
+                          </span>
+                          <span className="font-mono tabular text-txt-secondary">#{i + 1}</span>
+                        </div>
+                        <div className="text-txt-primary leading-relaxed">{t.text}</div>
+                      </div>
+                    );
+                  }) : <div className="text-txt-secondary">Запись стенограммы отсутствует</div>}
+                </div>
+              </div>
+
+              {call.checklist?.length > 0 && (
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-txt-secondary mb-1.5">Протокол опроса</div>
+                  <div className="space-y-1.5">
+                    {call.checklist.map((c, i) => (
+                      <div key={i} className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[var(--color-surface-subtle)] border border-line-1">
+                        <span className={c.checked ? 'text-txt-primary font-medium' : 'text-txt-secondary'}>{c.checked ? '✓ ' : '○ '}{c.text}</span>
+                        {c.extracted_answer && <span className="font-mono text-xs font-semibold text-[var(--color-success-ink)]">{c.extracted_answer}</span>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    /* ═══════════════════ BRIGADES & CALL ARCHIVE TAB ═══════════════════ */
+    function FleetAndArchiveView({ brigades, archive, activeArchiveCall, activeCallCard, onQuickDispatch, onReturnBrigade, onAddBrigade, onRemoveBrigade, onClearArchive }) {
+      const [selectedCall, setSelectedCall] = useState(null);
+      const [showAddBrigade, setShowAddBrigade] = useState(false);
+      const [bCallsign, setBCallsign] = useState('');
+      const [bProfile, setBProfile] = useState('Линейная фельдшерская');
+      const [bStation, setBStation] = useState('Подстанция №1 Центральная');
+      const [bLead, setBLead] = useState('');
+      const [bEta, setBEta] = useState(10);
+      const [bDist, setBDist] = useState(3.5);
+      const [brigadeError, setBrigadeError] = useState('');
+
+      const submitBrigade = (e) => {
+        e.preventDefault();
+        if (!bCallsign.trim()) {
+          setBrigadeError('Укажите позывной или номер бригады (например: Бригада №18).');
+          return;
+        }
+        setBrigadeError('');
+        onAddBrigade({
+          callsign: bCallsign.trim(),
+          profile: bProfile.trim(),
+          station: bStation.trim(),
+          crew_lead: bLead.trim() || 'Врач СМП',
+          eta_minutes: Number(bEta) || 10,
+          distance_km: Number(bDist) || 3.5,
+        }, () => {
+          setBCallsign('');
+          setBLead('');
+          setBrigadeError('');
+          setShowAddBrigade(false);
+        });
+      };
+
+      const urgBadge = (u) => u === 'RED'
+        ? { cls: 'pulse-chip--urgent', label: '! RED · Срочно' }
+        : u === 'YELLOW'
+        ? { cls: 'pulse-chip--warning', label: '▲ YELLOW · Внимание' }
+        : { cls: 'pulse-chip--success', label: '✓ GREEN · Стандарт' };
+
+      const combinedRows = activeArchiveCall ? [activeArchiveCall, ...archive] : archive;
+
+      return (
+        <div className="p-4 lg:p-6 space-y-6 max-w-[1600px] mx-auto w-full animate-fade-in">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-bold text-txt-primary tracking-tight">Оперативные бригады и Журнал вызовов (Ф. 110/у)</h1>
+              <p className="text-xs text-txt-secondary mt-0.5">Статус выездных бригад подстанций, текущий вызов и архив смены</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAddBrigade(!showAddBrigade)}
+              className="pulse-btn pulse-btn--secondary"
+            >
+              <Icon name="truck" className="w-4 h-4" />
+              <span>{showAddBrigade ? 'Скрыть форму' : 'Добавить бригаду'}</span>
+            </button>
+          </div>
+
+          {showAddBrigade && (
+            <form onSubmit={submitBrigade} noValidate className="pulse-card p-4 grid grid-cols-1 md:grid-cols-6 gap-3 items-end animate-slide-up">
+              <div className="md:col-span-2">
+                <label htmlFor="brigade-callsign" className="pulse-label">Позывной / Номер бригады *</label>
+                <input
+                  id="brigade-callsign"
+                  type="text"
+                  required
+                  aria-invalid={brigadeError ? 'true' : 'false'}
+                  value={bCallsign}
+                  onChange={e => { setBCallsign(e.target.value); if (brigadeError) setBrigadeError(''); }}
+                  placeholder="Напр.: Бригада №18 (БИТ)"
+                  className="pulse-input"
+                />
+                {brigadeError && <div className="pulse-field-error">{brigadeError}</div>}
+              </div>
+              <div>
+                <label htmlFor="brigade-profile" className="pulse-label">Профиль</label>
+                <input id="brigade-profile" type="text" value={bProfile} onChange={e => setBProfile(e.target.value)} className="pulse-input" />
+              </div>
+              <div>
+                <label htmlFor="brigade-station" className="pulse-label">Подстанция</label>
+                <input id="brigade-station" type="text" value={bStation} onChange={e => setBStation(e.target.value)} className="pulse-input" />
+              </div>
+              <div>
+                <label htmlFor="brigade-lead" className="pulse-label">Старший врач</label>
+                <input id="brigade-lead" type="text" value={bLead} onChange={e => setBLead(e.target.value)} placeholder="Д-р..." className="pulse-input" />
+              </div>
+              <div className="flex gap-2">
+                <button type="submit" className="pulse-btn pulse-btn--primary pulse-btn--compact flex-1">
+                  Добавить
+                </button>
+                <button type="button" onClick={() => setShowAddBrigade(false)} className="pulse-btn pulse-btn--secondary pulse-btn--compact">
+                  Отмена
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Brigade Fleet Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {brigades.map(b => {
+              const avail = b.status === 'available';
+              return (
+                <div key={b.id} className="pulse-card pulse-motion-surface p-4 flex flex-col justify-between gap-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-txt-primary flex items-center gap-2">
+                        <Icon name="truck" className="w-4 h-4 text-[var(--color-info-ink)] shrink-0" />
+                        <span className="truncate">{b.callsign}</span>
+                      </div>
+                      <div className="text-xs text-txt-primary mt-1 truncate">{b.profile}</div>
+                      <div className="text-xs text-txt-secondary mt-0.5 truncate">{b.station} · {b.crew_lead}</div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className={`pulse-chip text-xs ${avail ? 'pulse-chip--success' : 'pulse-chip--warning'}`}>
+                        <span>{avail ? '✓' : '•'}</span>
+                        <span>{avail ? 'Свободна' : 'На вызове'}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveBrigade(b.id, b.callsign)}
+                        aria-label={`Удалить бригаду ${b.callsign}`}
+                        title="Удалить бригаду"
+                        className="pulse-icon-button"
+                      >
+                        <Icon name="x" className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between pt-3 border-t border-line-1 text-xs gap-2">
+                    <span className="font-mono text-txt-secondary tabular font-medium">{b.distance_km} км · доезд {b.eta_minutes} мин</span>
+                    <div className="flex items-center gap-2">
+                      {!avail && (
+                        <button
+                          type="button"
+                          onClick={() => onReturnBrigade(b.id)}
+                          className="pulse-btn pulse-btn--secondary pulse-btn--compact"
+                        >
+                          Освободить бригаду
+                        </button>
+                      )}
+                      {activeCallCard && (
+                        <button
+                          type="button"
+                          onClick={() => onQuickDispatch(b.id)}
+                          className="pulse-btn pulse-btn--primary pulse-btn--compact"
+                        >
+                          Направить на {activeCallCard.call_id}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Call Archive Table */}
+          <div className="pulse-card overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-line-1 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Icon name="file" className="w-4 h-4 text-txt-secondary" />
+                <span className="text-sm font-bold text-txt-primary">Журнал регистрации вызовов (Форма 110/у)</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-xs tabular text-txt-secondary">
+                  {activeArchiveCall ? '1 В ЭФИРЕ + ' : ''}АРХИВ: {archive.length}
+                </span>
+                {archive.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onClearArchive}
+                    className="pulse-btn pulse-btn--destructive pulse-btn--compact"
+                  >
+                    Очистить журнал
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[var(--color-surface-subtle)] text-xs font-semibold uppercase text-txt-secondary border-b border-line-1">
+                  <tr>
+                    <th className="py-3 px-4">Время / ID</th>
+                    <th className="py-3 px-4">Категория</th>
+                    <th className="py-3 px-4">МКБ-10</th>
+                    <th className="py-3 px-4">Пациент и Адрес</th>
+                    <th className="py-3 px-4">Повод</th>
+                    <th className="py-3 px-4">Маршрут / Бригада</th>
+                    <th className="py-3 px-4 text-right">Риск / Протокол</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line-1">
+                  {combinedRows.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" className="py-8 px-4 text-center text-xs text-txt-secondary">
+                        Записи вызовов появятся здесь после завершения или отправки вызова.
+                      </td>
+                    </tr>
+                  ) : combinedRows.map((row, idx) => {
+                    const ub = urgBadge(row.urgency);
+                    return (
+                      <tr
+                        key={row.call_id + (row.is_live ? '-live' : '') + idx}
+                        onClick={() => setSelectedCall(row)}
+                        tabIndex={0}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedCall(row); } }}
+                        className={`cursor-pointer transition-colors ${row.is_live ? 'bg-[var(--color-info-soft)] hover:bg-[#D5F1F6]' : 'hover:bg-[var(--color-surface-subtle)]'}`}
+                      >
+                        <td className="py-3 px-4 font-mono tabular">
+                          <div className="flex items-center gap-1.5">
+                            {row.is_live && <span className="w-2 h-2 rounded-full bg-[var(--color-action-critical)]" aria-hidden="true" />}
+                            <span className="text-txt-primary font-semibold">{row.timestamp}</span>
+                          </div>
+                          <div className="text-xs text-txt-secondary flex items-center gap-1.5 mt-0.5">
+                            <span>{row.call_id}</span>
+                            {row.is_live && <span className="pulse-chip pulse-chip--urgent text-[11px]">В ЭФИРЕ</span>}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={`pulse-chip font-mono text-xs ${ub.cls}`}>
+                            {ub.label}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-mono text-[var(--color-ai-ink)] font-bold">{row.icd10}</td>
+                        <td className="py-3 px-4">
+                          <div className="text-txt-primary font-semibold">{row.address}</div>
+                          <div className="text-xs text-txt-secondary">{row.patient_summary}</div>
+                        </td>
+                        <td className="py-3 px-4 text-txt-primary max-w-xs truncate">{row.chief_complaint}</td>
+                        <td className="py-3 px-4">
+                          <div className="text-txt-primary font-semibold">{row.brigade_assigned}</div>
+                          <div className="text-xs text-txt-secondary">{row.outcome_status}</div>
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold tabular">
+                          <span className={row.risk_score >= 75 ? 'text-[var(--color-critical-ink)]' : row.risk_score >= 45 ? 'text-[var(--color-warning-ink)]' : 'text-[var(--color-success-ink)]'}>
+                            {row.risk_score}/100
+                          </span>
+                          <div className="text-xs text-[var(--color-info-ink)] font-sans font-semibold mt-0.5">Открыть карточку →</div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <ArchiveDetailModal call={selectedCall} onClose={() => setSelectedCall(null)} />
+        </div>
+      );
+    }
+
+    /* ═══════════════════ SUPERVISOR DASHBOARD ═══════════════════ */
+    function SupervisorDashboard({ dispatchers, overview, currentDispatcherId, onSelectActiveDispatcher, onUpdateShiftConfig, onSupervisorAction, onAddDispatcher, onRemoveDispatcher, alertBanner }) {
+      const [deptFilter, setDeptFilter] = useState('ALL');
+      const [showAddForm, setShowAddForm] = useState(false);
+      const [showShiftEdit, setShowShiftEdit] = useState(false);
+      const [shiftCodeInput, setShiftCodeInput] = useState(overview?.shift_code || 'СМЕНА-01');
+      const [supervisorInput, setSupervisorInput] = useState(overview?.supervisor_name || '');
+      const [newName, setNewName] = useState('');
+      const [newPost, setNewPost] = useState('Фельдшер по приему вызовов СМП');
+      const [newDept, setNewDept] = useState('Подстанция №1 Центральная');
+      const [dispNameError, setDispNameError] = useState('');
+
+      useEffect(() => {
+        if (overview?.shift_code) setShiftCodeInput(overview.shift_code);
+        if (overview?.supervisor_name) setSupervisorInput(overview.supervisor_name);
+      }, [overview?.shift_code, overview?.supervisor_name]);
+
+      const submitNewDisp = (e) => {
+        e.preventDefault();
+        if (!newName.trim()) {
+          setDispNameError('Введите ФИО диспетчера для добавления в смену.');
+          return;
+        }
+        setDispNameError('');
+        onAddDispatcher({ name: newName.trim(), post: newPost.trim(), department: newDept.trim() }, () => {
+          setNewName('');
+          setDispNameError('');
+          setShowAddForm(false);
+        });
+      };
+
+      const submitShiftCfg = (e) => {
+        e.preventDefault();
+        onUpdateShiftConfig({ shift_code: shiftCodeInput, supervisor_name: supervisorInput }, () => setShowShiftEdit(false));
+      };
+
+      const departments = ['ALL', ...Array.from(new Set(dispatchers.map(d => d.department || 'ЕДДС Оперативный отдел')))];
+      const filteredDispatchers = deptFilter === 'ALL'
+        ? dispatchers
+        : dispatchers.filter(d => (d.department || 'ЕДДС Оперативный отдел') === deptFilter);
+
+      const redCount = filteredDispatchers.filter(d => d.stress.zone === 'RED').length;
+      const yellowCount = filteredDispatchers.filter(d => d.stress.zone === 'YELLOW').length;
+      const restCount = filteredDispatchers.filter(d => d.status === 'on_rest').length;
+      const avgWpm = filteredDispatchers.length
+        ? Math.round(filteredDispatchers.reduce((a, d) => a + d.stress.speech_rate_wpm, 0) / filteredDispatchers.length)
+        : 120;
+      const avgStress = filteredDispatchers.length
+        ? Math.round(filteredDispatchers.reduce((a, d) => a + d.stress.score, 0) / filteredDispatchers.length)
+        : 20;
+
+      const kpis = [
+        { label: 'На линии', value: `${filteredDispatchers.length - restCount}`, sub: `/ ${restCount} отдых`, color: 'text-txt-primary', icon: 'radio', iconBg: 'bg-[var(--color-info-soft)] text-[var(--color-info-ink)]' },
+        { label: 'Красная зона', value: `${redCount}`, sub: '> 70%', color: 'text-[var(--color-critical-ink)]', icon: 'alert', iconBg: 'bg-[var(--color-critical-soft)] text-[var(--color-critical-ink)]' },
+        { label: 'Жёлтая зона', value: `${yellowCount}`, sub: '42–69%', color: 'text-[var(--color-warning-ink)]', icon: 'gauge', iconBg: 'bg-[var(--color-warning-soft)] text-[var(--color-warning-ink)]' },
+        { label: 'Ср. стресс / темп', value: `${avgStress}%`, sub: `${avgWpm} сл/м`, color: 'text-[var(--color-ai-ink)]', icon: 'activity', iconBg: 'bg-[var(--color-ai-soft)] text-[var(--color-ai-ink)]' },
+      ];
+
+      const hours = overview?.hourly_load || [];
+
+      return (
+        <div className="p-4 lg:p-6 space-y-5 max-w-[1600px] mx-auto w-full animate-fade-in">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 className="text-xl font-bold text-txt-primary tracking-tight">Мониторинг смены и психоэмоциональной нагрузки</h1>
+              <p className="text-xs text-txt-secondary mt-0.5">
+                Супервайзер смены: {overview?.supervisor_name || 'Не назначен'} · Диспетчеры и фельдшеры по приёму вызовов
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddForm(!showAddForm)}
+                className="pulse-btn pulse-btn--secondary"
+              >
+                <Icon name="firstAid" className="w-4 h-4" />
+                <span>{showAddForm ? 'Скрыть форму' : 'Добавить диспетчера'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowShiftEdit(!showShiftEdit)}
+                title="Изменить код смены и супервайзера"
+                className="pulse-btn pulse-btn--secondary font-mono text-xs"
+              >
+                {overview?.shift_code || 'СМЕНА-01'} ✎
+              </button>
+            </div>
+          </div>
+
+          {showShiftEdit && (
+            <form onSubmit={submitShiftCfg} className="pulse-card p-4 grid grid-cols-1 md:grid-cols-3 gap-3 items-end animate-slide-up">
+              <div>
+                <label htmlFor="shift-code-input" className="pulse-label">Код смены</label>
+                <input id="shift-code-input" type="text" value={shiftCodeInput} onChange={e => setShiftCodeInput(e.target.value)} className="pulse-input" />
+              </div>
+              <div>
+                <label htmlFor="shift-supervisor-input" className="pulse-label">Супервайзер смены (Старший врач)</label>
+                <input id="shift-supervisor-input" type="text" value={supervisorInput} onChange={e => setSupervisorInput(e.target.value)} className="pulse-input" />
+              </div>
+              <div className="flex gap-2">
+                <button type="submit" className="pulse-btn pulse-btn--primary pulse-btn--compact flex-1">Сохранить смену</button>
+                <button type="button" onClick={() => setShowShiftEdit(false)} className="pulse-btn pulse-btn--secondary pulse-btn--compact">Отмена</button>
+              </div>
+            </form>
+          )}
+
+          {showAddForm && (
+            <form onSubmit={submitNewDisp} noValidate className="pulse-card p-4 grid grid-cols-1 md:grid-cols-4 gap-3 items-end animate-slide-up">
+              <div>
+                <label htmlFor="new-disp-name" className="pulse-label">ФИО диспетчера *</label>
+                <input
+                  id="new-disp-name"
+                  type="text"
+                  required
+                  aria-invalid={dispNameError ? 'true' : 'false'}
+                  value={newName}
+                  onChange={e => { setNewName(e.target.value); if (dispNameError) setDispNameError(''); }}
+                  placeholder="Напр.: Сидорова М.В."
+                  className="pulse-input"
+                />
+                {dispNameError && <div className="pulse-field-error">{dispNameError}</div>}
+              </div>
+              <div>
+                <label htmlFor="new-disp-post" className="pulse-label">Должность / Пост</label>
+                <input id="new-disp-post" type="text" value={newPost} onChange={e => setNewPost(e.target.value)} className="pulse-input" />
+              </div>
+              <div>
+                <label htmlFor="new-disp-dept" className="pulse-label">Подразделение</label>
+                <input id="new-disp-dept" type="text" value={newDept} onChange={e => setNewDept(e.target.value)} className="pulse-input" />
+              </div>
+              <div className="flex gap-2">
+                <button type="submit" className="pulse-btn pulse-btn--primary pulse-btn--compact flex-1">
+                  Добавить в смену
+                </button>
+                <button type="button" onClick={() => setShowAddForm(false)} className="pulse-btn pulse-btn--secondary pulse-btn--compact">
+                  Отмена
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Department Filter */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-txt-secondary mr-1">Подразделение:</span>
+            {departments.map(dep => (
+              <button
+                key={dep}
+                type="button"
+                onClick={() => setDeptFilter(dep)}
+                className={`pulse-btn pulse-btn--compact ${
+                  deptFilter === dep
+                    ? 'bg-[var(--color-info-soft)] text-[var(--color-info-ink)] border-[rgb(12_108_135/28%)]'
+                    : 'pulse-btn--secondary'
+                }`}
+              >
+                {dep === 'ALL' ? 'Все подразделения' : dep}
+              </button>
+            ))}
+          </div>
+
+          {alertBanner && (
+            <div role="alert" className="rounded-xl p-4 bg-[var(--color-critical-soft)] border border-[var(--color-action-critical)] flex flex-wrap items-center justify-between gap-4 pulse-call-arrival">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-lg bg-[var(--color-surface)] border border-[rgb(192_60_80/25%)] flex items-center justify-center shrink-0">
+                  <Icon name="alert" className="w-5 h-5 text-[var(--color-critical-ink)]" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wide text-[var(--color-critical-ink)] tabular">
+                    ! Оперативный алерт перегрузки ({alertBanner.stressScore}%)
+                  </div>
+                  <div className="text-sm font-bold text-txt-primary mt-0.5">{alertBanner.dispatcherName}</div>
+                  <div className="text-xs text-txt-primary mt-0.5">{alertBanner.reason}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSupervisorAction(alertBanner.dispatcherId || currentDispatcherId, 'send_to_rest')}
+                className="pulse-btn pulse-btn--primary"
+              >
+                Перевести на отдых (15 мин)
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {kpis.map((k, i) => (
+              <div key={i} className="pulse-card p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-txt-secondary">{k.label}</span>
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${k.iconBg}`}>
+                    <Icon name={k.icon} className="w-4 h-4" />
+                  </div>
+                </div>
+                <div className={`font-mono text-3xl font-bold tabular ${k.color}`}>
+                  {k.value}<span className="text-sm font-normal text-txt-secondary ml-1.5">{k.sub}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="pulse-card p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <Icon name="activity" className="w-4 h-4 text-txt-secondary" />
+                <span className="text-sm font-bold text-txt-primary">Почасовая нагрузка и средний индекс риска</span>
+              </div>
+              <span className="text-xs font-mono tabular text-txt-secondary">ВСЕГО В БД: {overview?.total_calls_shift ?? 0}</span>
+            </div>
+            {hours.length > 0 ? (
+              <>
+                <div className="flex gap-3 items-end h-32 pb-2">
+                  {hours.map((bar, idx) => {
+                    const barColor = bar.v >= 70 ? 'bg-[var(--color-action-critical)]' : bar.v >= 45 ? 'bg-[var(--color-warning)]' : 'bg-[var(--color-info-ink)]';
+                    return (
+                      <div key={idx} className="flex-1 max-w-[72px] flex flex-col items-center h-full justify-end cursor-default">
+                        <div className="text-xs font-mono text-txt-secondary mb-1 tabular">{bar.calls} · {bar.v}%</div>
+                        <div className={`w-full rounded-md ${barColor}`} style={{ height: `${Math.max(12, bar.v)}%`, opacity: 0.85 }} />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex gap-3 mt-2 border-t border-line-1 pt-2">
+                  {hours.map(h => <span key={h.h} className="flex-1 max-w-[72px] text-center text-xs font-mono tabular text-txt-secondary">{h.h}:00</span>)}
+                </div>
+              </>
+            ) : (
+              <div className="h-24 flex items-center justify-center text-xs text-txt-secondary">
+                Журнал вызовов пуст — статистика по часам заполнится после обработки вызовов.
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            {filteredDispatchers.map(disp => {
+              const isRed = disp.stress.zone === 'RED', isYellow = disp.stress.zone === 'YELLOW', isOnRest = disp.status === 'on_rest';
+              const accent = isRed ? '#C03C50' : isYellow ? '#F1B84B' : '#18B5C7';
+              const textAccent = isRed ? '#A33148' : isYellow ? '#80520C' : '#087E8D';
+              return (
+                <div key={disp.id} className={`pulse-card p-4 flex flex-col justify-between pulse-motion-surface ${isRed ? 'border-[var(--color-action-critical)]' : ''}`}>
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-3">
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-txt-primary truncate">{disp.name}</div>
+                        <div className="text-xs text-txt-secondary mt-0.5 truncate">{disp.post}</div>
+                        <div className="text-xs font-mono text-[var(--color-info-ink)] mt-0.5 truncate">{disp.department || 'ЕДДС'}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {dispatchers.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveDispatcher(disp.id, disp.name)}
+                            aria-label={`Удалить диспетчера ${disp.name} со смены`}
+                            title="Удалить диспетчера со смены"
+                            className="pulse-icon-button"
+                          >
+                            <Icon name="x" className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                      <span className={`pulse-chip text-xs ${
+                        isOnRest ? 'pulse-chip--info' :
+                        isRed ? 'pulse-chip--urgent' :
+                        isYellow ? 'pulse-chip--warning' :
+                        'pulse-chip--success'
+                      }`}>
+                        {isOnRest ? '● Отдых' : isRed ? '! Критично' : isYellow ? '▲ Напряжение' : '✓ Норма'}
+                      </span>
+                      {disp.id === currentDispatcherId ? (
+                        <span className="pulse-chip pulse-chip--info font-mono text-xs">АКТИВНЫЙ ПОСТ</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSelectActiveDispatcher(disp.id)}
+                          title="Переключиться на этот пост диспетчера"
+                          className="pulse-btn pulse-btn--ghost min-h-[32px] px-2.5 text-xs"
+                        >
+                          Выбрать пост
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className="relative shrink-0">
+                        <RingMeter value={disp.stress.score} size={48} strokeW={4} color={accent} />
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <span className="font-mono text-xs font-bold tabular" style={{ color: textAccent }}>{disp.stress.score}</span>
+                        </div>
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex justify-between text-xs mb-1">
+                          <span className="text-txt-secondary">Стресс</span>
+                          <span className="font-mono font-bold tabular" style={{ color: textAccent }}>{disp.stress.score}%</span>
+                        </div>
+                        <div className="w-full bg-[var(--color-canvas)] border border-line-1 h-2 rounded-full overflow-hidden">
+                          <div className="h-full rounded-full transition-all duration-300" style={{ width: `${Math.max(5, disp.stress.score)}%`, backgroundColor: accent }} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5 mb-3">
+                      {[
+                        { label: 'Темп', value: Math.round(disp.stress.speech_rate_wpm) },
+                        { label: 'Смена', value: `${disp.shift_hours}ч` },
+                        { label: 'Экстр.', value: disp.critical_calls_today, red: true },
+                      ].map((s, i) => (
+                        <div key={i} className="pulse-card-subtle py-1.5 px-2 text-center">
+                          <div className="text-[11px] text-txt-secondary uppercase font-medium">{s.label}</div>
+                          <div className={`font-mono text-xs font-bold tabular ${s.red ? 'text-[var(--color-critical-ink)]' : 'text-txt-primary'}`}>{s.value}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-txt-secondary leading-relaxed mb-3">{disp.stress.xai_explanation}</p>
+                  </div>
+
+                  {isOnRest ? (
+                    <button
+                      type="button"
+                      onClick={() => onSupervisorAction(disp.id, 'return_to_line')}
+                      className="pulse-btn pulse-btn--secondary pulse-btn--compact w-full"
+                    >
+                      <Icon name="radio" className="w-4 h-4" />
+                      <span>Вернуть на линию</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onSupervisorAction(disp.id, 'send_to_rest')}
+                      className={`pulse-btn pulse-btn--compact w-full ${isRed ? 'pulse-btn--primary' : 'pulse-btn--secondary'}`}
+                    >
+                      <Icon name="coffee" className="w-4 h-4" />
+                      <span>Перевести на отдых</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    /* ═══════════════════ PHONE CONNECT MODAL (QR 103) ═══════════════════ */
+    function PhoneConnectModal({ isOpen, onClose, dispatcherId, dispatcherName, phoneConnected }) {
+      const [netInfo, setNetInfo] = useState(null);
+      const [selectedIp, setSelectedIp] = useState('');
+      const [qrSvg, setQrSvg] = useState('');
+      const [copied, setCopied] = useState(false);
+      const onCloseRef = useRef(onClose);
+      onCloseRef.current = onClose;
+
+      useEffect(() => {
+        if (!isOpen) return;
+        fetch(`/api/network/info?dispatcher_id=${encodeURIComponent(dispatcherId)}`)
+          .then(r => r.json())
+          .then(data => {
+            setNetInfo(data);
+            setSelectedIp(data.primary_ip || '');
+          })
+          .catch(() => {});
+        const onEsc = (e) => { if (e.key === 'Escape') onCloseRef.current(); };
+        window.addEventListener('keydown', onEsc);
+        return () => window.removeEventListener('keydown', onEsc);
+      }, [isOpen, dispatcherId]);
+
+      const isPublicOrigin = location.hostname !== 'localhost' && location.hostname !== '127.0.0.1' && !location.hostname.startsWith('192.168.') && !location.hostname.startsWith('10.') && !location.hostname.startsWith('172.');
+      const targetUrl = isPublicOrigin
+        ? `${location.origin}/caller?post=${encodeURIComponent(dispatcherId)}`
+        : (netInfo?.public_caller_url
+            ? netInfo.public_caller_url
+            : (selectedIp
+                ? `https://${selectedIp}:${netInfo?.https_port || 8443}/caller?post=${encodeURIComponent(dispatcherId)}`
+                : (netInfo?.caller_url_https || '')));
+
+      useEffect(() => {
+        if (!isOpen || !targetUrl || !window.qrcode) { setQrSvg(''); return; }
+        try {
+          const qr = window.qrcode(0, 'M');
+          qr.addData(targetUrl);
+          qr.make();
+          setQrSvg(qr.createSvgTag({ cellSize: 5, margin: 2 }));
+        } catch (e) { setQrSvg(''); }
+      }, [isOpen, targetUrl]);
+
+      if (!isOpen) return null;
+
+      return ReactDOM.createPortal(
+        <div onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="phone-modal-title" className="fixed inset-0 z-[95] flex items-center justify-center bg-[#22223A]/45 animate-fade-in p-4">
+          <div onClick={e => e.stopPropagation()} className="pulse-card-elevated p-6 max-w-md w-full space-y-4 animate-slide-up">
+            <div className="flex items-center justify-between border-b border-line-1 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-lg bg-[var(--color-info-soft)] flex items-center justify-center">
+                  <Icon name="phoneCall" className="w-5 h-5 text-[var(--color-action-primary)]" />
+                </div>
+                <div>
+                  <h2 id="phone-modal-title" className="text-sm font-bold text-txt-primary">Подключение телефона заявителя</h2>
+                  <div className="text-xs text-txt-secondary">Пост диспетчера: {dispatcherName || 'Основной пост 103'}</div>
+                </div>
+              </div>
+              <button type="button" onClick={onClose} aria-label="Закрыть окно подключения телефона" className="pulse-icon-button">
+                <Icon name="x" className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="pulse-card-subtle flex items-center justify-between px-3 py-2.5 text-xs">
+              <span className="text-txt-secondary font-medium">Статус телефона:</span>
+              <span className={`pulse-chip ${phoneConnected ? 'pulse-chip--success' : 'pulse-chip--warning'}`}>
+                {phoneConnected ? '✓ Телефон подключён и готов' : '• Ожидание подключения'}
+              </span>
+            </div>
+
+            {qrSvg && (
+              <div className="flex justify-center">
+                <div className="bg-white p-3 rounded-xl border border-line-1" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="caller-target-url" className="pulse-label mb-0">Ссылка для браузера на телефоне (HTTPS)</label>
+                {netInfo?.lan_ips?.length > 1 && (
+                  <select
+                    aria-label="Выбор IP-адреса"
+                    value={selectedIp}
+                    onChange={e => setSelectedIp(e.target.value)}
+                    className="pulse-input min-h-[32px] w-auto py-1 px-2 text-xs font-mono"
+                  >
+                    {netInfo.lan_ips.map(ip => (
+                      <option key={ip} value={ip}>{ip}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  id="caller-target-url"
+                  readOnly
+                  value={targetUrl || 'Определение адреса...'}
+                  className="pulse-input font-mono text-xs flex-1"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (targetUrl) {
+                      navigator.clipboard?.writeText(targetUrl);
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    }
+                  }}
+                  className="pulse-btn pulse-btn--secondary pulse-btn--compact shrink-0"
+                >
+                  {copied ? '✓ Скопировано' : 'Копировать'}
+                </button>
+              </div>
+            </div>
+
+            <div className="pulse-card-subtle p-3 text-xs text-txt-secondary space-y-1 leading-relaxed">
+              <div><span className="text-txt-primary font-semibold">1.</span> Откройте ссылку или отсканируйте QR-код камерой телефона.</div>
+              <div><span className="text-txt-primary font-semibold">2.</span> При локальном сертификате выберите «Дополнительно → Перейти на сайт» (один раз).</div>
+              <div><span className="text-txt-primary font-semibold">3.</span> Нажмите <span className="text-[var(--color-critical-ink)] font-semibold">«Позвонить 103»</span> — на ноутбуке появится входящий вызов.</div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      );
+    }
+
+    /* ═══════════════════ MAIN APP ═══════════════════ */
+    function App() {
+      const [currentDispatcherId, setCurrentDispatcherId] = useState(() => localStorage.getItem('smp_active_dispatcher_id') || 'disp-01');
+      const [activeTab, setActiveTab] = useState('dispatcher');
+
+      const [micActive, setMicActive] = useState(false);
+      const [interimText, setInterimText] = useState('');
+      const [callerInterim, setCallerInterim] = useState('');
+      const [manualInput, setManualInput] = useState('');
+      const [micLevel, setMicLevel] = useState(0);
+      const [livePitchHz, setLivePitchHz] = useState(0);
+      const [micError, setMicError] = useState(null);
+
+      const [showBreathing, setShowBreathing] = useState(false);
+      const [showDispatchModal, setShowDispatchModal] = useState(false);
+      const [showPhoneModal, setShowPhoneModal] = useState(false);
+      const [phoneConnected, setPhoneConnected] = useState(false);
+      const [phoneCallState, setPhoneCallState] = useState('idle'); // 'idle' | 'ringing' | 'active'
+      const [phoneCallerLabel, setPhoneCallerLabel] = useState('Мобильный телефон');
+      const [callQueue, setCallQueue] = useState([]);
+      const [activeCallerId, setActiveCallerId] = useState(null);
+      const [phoneMuted, setPhoneMuted] = useState(false);
+      const [speakerVol, setSpeakerVol] = useState('normal'); // 'normal' | 'low' | 'muted'
+      const [rtcStatusText, setRtcStatusText] = useState('');
+      const [isEditingCard, setIsEditingCard] = useState(false);
+      const [cardDraft, setCardDraft] = useState({});
+      const [cardSaveError, setCardSaveError] = useState('');
+      const [isDispatching, setIsDispatching] = useState(false);
+      const [shiftOverview, setShiftOverview] = useState(null);
+      const [activeArchiveCall, setActiveArchiveCall] = useState(null);
+      const [toastMsg, setToastMsg] = useState(null);
+      const [isTranscriptPinned, setIsTranscriptPinned] = useState(true);
+      const [hasNewFragments, setHasNewFragments] = useState(false);
+      const prevStressZoneRef = useRef('GREEN');
+
+      const recognitionRef = useRef(null);
+      const audioCtxRef = useRef(null);
+      const animFrameRef = useRef(null);
+      const utteranceStartRef = useRef(Date.now());
+      const jitterSampleRef = useRef(1.1);
+      const dispStreamMetaRef = useRef({
+        session: 0,
+        lastInterimSentAt: 0,
+        lastCommitAt: 0,
+        committedText: {},
+        committedFinal: {},
+        flushTimer: null,
+        streamIds: { dispatcher: '', caller: '' },
+        vadActive: false,
+        vadRecorder: null,
+        vadChunks: [],
+        vadRecording: false,
+        vadStartAt: 0,
+        vadLastSoundAt: 0,
+        vadSeq: 0,
+        vadId: '',
+        vadUploading: false,
+        lastBrowserResultAt: 0,
+        loudFrames: 0,
+        voiceBurstStart: 0,
+        voiceLastSoundAt: 0,
+        voiceActiveMs: 0,
+        voicePrevTickAt: 0,
+        utteranceTiming: {},
+      });
+
+      const [transcript, setTranscript] = useState([]);
+      const transcriptRef = useRef([]);
+      transcriptRef.current = transcript;
+      const [callCard, setCallCard] = useState(null);
+      const [stress, setStress] = useState(null);
+      const [stressHistory, setStressHistory] = useState([]);
+      const [dispatchers, setDispatchers] = useState([]);
+      const [brigades, setBrigades] = useState([]);
+      const [archive, setArchive] = useState([]);
+      const [alertBanner, setAlertBanner] = useState(null);
+      const [callSeconds, setCallSeconds] = useState(0);
+
+      const transcriptEndRef = useRef(null);
+      const transcriptScrollRef = useRef(null);
+      const wsRef = useRef(null);
+      const callWsRef = useRef(null);
+      const rtcPcRef = useRef(null);
+      const rtcStreamRef = useRef(null);
+      const pendingIceRef = useRef([]);
+      const remoteDescSetRef = useRef(false);
+      const ringTimerRef = useRef(null);
+      const remoteAudioRef = useRef(null);
+      const echoCtxRef = useRef(null);
+      const echoAnimRef = useRef(null);
+      const phoneMutedRef = useRef(false);
+      const callSecondsRef = useRef(0);
+      const currentDispatcherIdRef = useRef(currentDispatcherId);
+
+      useEffect(() => {
+        currentDispatcherIdRef.current = currentDispatcherId;
+        localStorage.setItem('smp_active_dispatcher_id', currentDispatcherId);
+      }, [currentDispatcherId]);
+
+      useEffect(() => {
+        if (dispatchers.length > 0 && !dispatchers.some(d => d.id === currentDispatcherId)) {
+          setCurrentDispatcherId(dispatchers[0].id);
+        }
+      }, [dispatchers, currentDispatcherId]);
+
+      const activeDispatcher = dispatchers.find(d => d.id === currentDispatcherId) || dispatchers[0] || null;
+
+      const showToast = useCallback((text, tone = 'info') => {
+        setToastMsg({ text, tone });
+        setTimeout(() => setToastMsg(null), 4000);
+      }, []);
+
+      const refreshFleetAndArchive = useCallback(() => {
+        const dispId = currentDispatcherIdRef.current;
+        fetch('/api/brigades').then(r => r.json()).then(d => d.brigades && setBrigades(d.brigades)).catch(() => {});
+        fetch(`/api/calls/archive?dispatcher_id=${encodeURIComponent(dispId)}`).then(r => r.json()).then(d => {
+          if (d.calls) setArchive(d.calls);
+          setActiveArchiveCall(d.active_call || null);
+        }).catch(() => {});
+        fetch('/api/dispatchers').then(r => r.json()).then(d => {
+          if (d.dispatchers) setDispatchers(d.dispatchers);
+          if (d.overview) setShiftOverview(d.overview);
+        }).catch(() => {});
+      }, []);
+
+      useEffect(() => {
+        callSecondsRef.current = callSeconds;
+      }, [callSeconds]);
+
+      useEffect(() => {
+        if (transcript.length === 0 && !interimText && !callerInterim) {
+          setIsTranscriptPinned(true);
+          setHasNewFragments(false);
+          return;
+        }
+        if (isTranscriptPinned) {
+          if (transcriptScrollRef.current) {
+            transcriptScrollRef.current.scrollTop = transcriptScrollRef.current.scrollHeight;
+          }
+          setHasNewFragments(false);
+        } else {
+          setHasNewFragments(true);
+        }
+      }, [transcript, interimText, callerInterim, isTranscriptPinned]);
+
+      const handleTranscriptScroll = (e) => {
+        const el = e.currentTarget;
+        const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 36;
+        setIsTranscriptPinned(nearBottom);
+        if (nearBottom) setHasNewFragments(false);
+      };
+
+      const scrollToTranscriptBottom = () => {
+        setIsTranscriptPinned(true);
+        setHasNewFragments(false);
+        if (transcriptScrollRef.current) {
+          transcriptScrollRef.current.scrollTop = transcriptScrollRef.current.scrollHeight;
+        }
+      };
+
+      useEffect(() => {
+        if (!micActive && phoneCallState !== 'active') { setCallSeconds(0); return; }
+        const t = setInterval(() => setCallSeconds(s => s + 1), 1000);
+        return () => clearInterval(t);
+      }, [micActive, phoneCallState]);
+
+      const sendLiveTurn = (speaker, text, wpm = 125, jitter = 1.1, streamId = null, isFinal = true) => {
+        if (!text?.trim()) return;
+        const dispId = currentDispatcherIdRef.current;
+        if (wsRef.current?.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({
+            action: 'append_text', dispatcher_id: dispId,
+            payload: { speaker, text: text.trim(), wpm, jitter, stream_id: streamId, is_final: isFinal }
+          }));
+        } else {
+          fetch('/api/live/turn', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dispatcher_id: dispId, speaker, text: text.trim(), wpm, jitter, stream_id: streamId, is_final: isFinal })
+          });
+        }
+      };
+
+      const sendDispatcherInterim = (text, streamId = '') => {
+        if (callWsRef.current?.readyState === WebSocket.OPEN) {
+          callWsRef.current.send(JSON.stringify({
+            type: 'dispatcher_interim',
+            text: text || '',
+            stream_id: streamId || '',
+          }));
+        }
+      };
+
+      const applyLiveInterim = useCallback((speaker, text, streamId = '') => {
+        const clean = (text || '').trim();
+        dispStreamMetaRef.current.streamIds[speaker] = streamId || '';
+        if (streamId && clean && transcriptRef.current.some(t => t.id === streamId)) {
+          setTranscript(p => p.map(t => (t.id === streamId ? { ...t, text: clean } : t)));
+          if (speaker === 'dispatcher') setInterimText('');
+          else setCallerInterim('');
+          return;
+        }
+        if (speaker === 'dispatcher') setInterimText(clean);
+        else setCallerInterim(clean);
+      }, []);
+
+      const calcDispatcherWpm = (txt, sid) => {
+        const vm = dispStreamMetaRef.current;
+        const now = Date.now();
+        const clean = (txt || '').trim();
+        const words = clean.split(/\s+/).filter(Boolean).length;
+        const chars = clean.replace(/\s+/g, '').length;
+        const meta = vm.utteranceTiming[sid] || { startAt: now - 450, lastTextAt: now };
+        const voiceSpanMs = (vm.voiceActiveMs > 180 && (now - vm.voiceLastSoundAt) < 2500) ? vm.voiceActiveMs : 0;
+        const textSpanMs = Math.max(400, meta.lastTextAt - meta.startAt);
+        let speechSec = voiceSpanMs > 0 && Math.abs(textSpanMs - voiceSpanMs) < 3500
+          ? (voiceSpanMs / 1000)
+          : (textSpanMs / 1000);
+        if (speechSec < 0.45) speechSec = 0.45;
+        if (words <= 2) {
+          const syllSec = Math.max(0.45, chars / 12.0);
+          speechSec = Math.min(speechSec, Math.max(syllSec, speechSec * 0.75));
+        }
+        return Math.min(220, Math.max(85, Math.round((words / speechSec) * 60)));
+      };
+
+      const uploadDispatcherVadBlob = async (blob, streamId, isFinal, speechSec = 0) => {
+        if (!blob || blob.size < 1400 || phoneMutedRef.current) return;
+        const fd = new FormData();
+        fd.append('audio', blob, 'disp.webm');
+        fd.append('dispatcher_id', currentDispatcherIdRef.current);
+        fd.append('speaker', 'dispatcher');
+        fd.append('wpm', '128');
+        fd.append('jitter', String(jitterSampleRef.current || 1.1));
+        fd.append('stream_id', streamId);
+        fd.append('is_final', isFinal ? 'true' : 'false');
+        fd.append('speech_sec', String(speechSec > 0 ? speechSec.toFixed(2) : '0'));
+        try { await fetch('/api/live/audio_turn', { method: 'POST', body: fd }); } catch (e) {}
+      };
+
+      const startAudioMeter = async () => {
+        try {
+          const stream = rtcStreamRef.current || await navigator.mediaDevices.getUserMedia({ audio: true });
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          audioCtxRef.current = ctx;
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 1024;
+          ctx.createMediaStreamSource(stream).connect(analyser);
+          const buf = new Float32Array(analyser.fftSize);
+          let prevF0 = 0;
+          const sr = ctx.sampleRate;
+          const minLag = Math.floor(sr / 360);
+          const maxLag = Math.floor(sr / 75);
+
+          const tick = () => {
+            analyser.getFloatTimeDomainData(buf);
+            let sum = 0;
+            for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+            const rms = Math.sqrt(sum / buf.length);
+            setMicLevel(Math.min(100, Math.round(rms * 420)));
+
+            // Реальный расчёт частоты основного тона F0 (автокорреляция) и джиттера (%)
+            if (rms > 0.015) {
+              let bestLag = 0, bestCorr = 0;
+              for (let lag = minLag; lag <= maxLag; lag++) {
+                let c = 0;
+                for (let i = 0; i < buf.length - lag; i += 2) c += buf[i] * buf[i + lag];
+                if (c > bestCorr) { bestCorr = c; bestLag = lag; }
+              }
+              if (bestLag > 0) {
+                const f0 = Math.round(sr / bestLag);
+                setLivePitchHz(f0);
+                if (prevF0 > 0) {
+                  const pctDiff = (Math.abs(f0 - prevF0) / prevF0) * 100;
+                  const smoothed = jitterSampleRef.current * 0.8 + Math.min(6.5, pctDiff) * 0.2;
+                  jitterSampleRef.current = Number(Math.max(0.6, smoothed).toFixed(2));
+                }
+                prevF0 = f0;
+              }
+            }
+
+            // Отслеживание реального времени голосовой активности (без пауз ожидания звонящего)
+            const vm = dispStreamMetaRef.current;
+            const now = Date.now();
+            if (rms > 0.018 && !phoneMutedRef.current) {
+              if (!vm.voiceBurstStart || (now - vm.voiceLastSoundAt > 700)) {
+                vm.voiceBurstStart = now;
+                vm.voiceActiveMs = 0;
+              } else if (vm.voicePrevTickAt > 0) {
+                vm.voiceActiveMs += Math.min(80, Math.max(0, now - vm.voicePrevTickAt));
+              }
+              vm.voiceLastSoundAt = now;
+            }
+            vm.voicePrevTickAt = now;
+
+            // Потоковый серверный VAD-резерв диспетчера (если браузерный STT молчит/не поддерживается)
+            if (!vm.vadActive && !phoneMutedRef.current) {
+              if (rms > 0.028) {
+                vm.loudFrames += 1;
+                if (vm.loudFrames > 75 && (now - vm.lastBrowserResultAt > 3000)) {
+                  vm.vadActive = true;
+                }
+              } else if (rms < 0.015) {
+                vm.loudFrames = Math.max(0, vm.loudFrames - 1);
+              }
+            }
+            if (vm.vadActive && !phoneMutedRef.current) {
+              if (rms > 0.025) {
+                vm.vadLastSoundAt = now;
+                if (!vm.vadRecording) {
+                  vm.vadRecording = true;
+                  vm.vadStartAt = now;
+                  vm.vadChunks = [];
+                  vm.vadSeq += 1;
+                  vm.vadId = `dvad-${vm.vadSeq}`;
+                  try {
+                    const mr = new MediaRecorder(stream);
+                    vm.vadRecorder = mr;
+                    mr.ondataavailable = (e) => {
+                      if (e.data && e.data.size > 0) {
+                        vm.vadChunks.push(e.data);
+                        if (vm.vadRecording && !vm.vadUploading && !phoneMutedRef.current) {
+                          vm.vadUploading = true;
+                          const snap = new Blob(vm.vadChunks, { type: mr.mimeType || 'audio/webm' });
+                          const vadSec = Math.max(0.6, (Math.max(vm.vadLastSoundAt, Date.now()) - vm.vadStartAt) / 1000);
+                          uploadDispatcherVadBlob(snap, vm.vadId, false, vadSec).finally(() => { vm.vadUploading = false; });
+                        }
+                      }
+                    };
+                    mr.onstop = () => {
+                      const finalBlob = new Blob(vm.vadChunks, { type: mr.mimeType || 'audio/webm' });
+                      const sid = vm.vadId;
+                      const vadSec = Math.max(0.6, ((vm.vadLastSoundAt || Date.now()) - vm.vadStartAt) / 1000);
+                      vm.vadChunks = [];
+                      uploadDispatcherVadBlob(finalBlob, sid, true, vadSec);
+                    };
+                    mr.start(1100);
+                  } catch (e) { vm.vadRecording = false; }
+                } else if (now - vm.vadStartAt > 7000) {
+                  vm.vadRecording = false;
+                  if (vm.vadRecorder && vm.vadRecorder.state !== 'inactive') try { vm.vadRecorder.stop(); } catch (e) {}
+                }
+              } else if (vm.vadRecording && (now - vm.vadLastSoundAt > 480)) {
+                vm.vadRecording = false;
+                if (vm.vadRecorder && vm.vadRecorder.state !== 'inactive') try { vm.vadRecorder.stop(); } catch (e) {}
+              }
+            }
+
+            animFrameRef.current = requestAnimationFrame(tick);
+          };
+          tick();
+        } catch (e) { console.warn('Audio meter error:', e); }
+      };
+
+      const stopAudioMeter = () => {
+        if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+        if (audioCtxRef.current) { audioCtxRef.current.close().catch(() => {}); audioCtxRef.current = null; }
+        const vm = dispStreamMetaRef.current;
+        clearTimeout(vm.flushTimer);
+        vm.flushTimer = null;
+        vm.vadRecording = false;
+        vm.vadActive = false;
+        if (vm.vadRecorder && vm.vadRecorder.state !== 'inactive') { try { vm.vadRecorder.stop(); } catch (e) {} }
+        vm.vadRecorder = null;
+        setMicLevel(0);
+        setLivePitchHz(0);
+      };
+
+      const toggleMicrophone = () => {
+        setMicError(null);
+        const vm = dispStreamMetaRef.current;
+        if (micActive) {
+          if (recognitionRef.current) { recognitionRef.current.onend = null; recognitionRef.current.stop(); recognitionRef.current = null; }
+          stopAudioMeter(); setMicActive(false); setInterimText(''); sendDispatcherInterim('', ''); return;
+        }
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          vm.vadActive = true;
+          vm.lastBrowserResultAt = Date.now();
+          setMicActive(true);
+          utteranceStartRef.current = Date.now();
+          startAudioMeter();
+          return;
+        }
+        const rec = new SR();
+        rec.lang = 'ru-RU'; rec.continuous = true; rec.interimResults = true;
+        rec.onstart = () => {
+          vm.session += 1;
+          vm.lastBrowserResultAt = Date.now();
+          vm.loudFrames = 0;
+          setMicActive(true);
+          utteranceStartRef.current = Date.now();
+          startAudioMeter();
+        };
+        rec.onresult = (ev) => {
+          if (phoneMutedRef.current) return;
+          vm.lastBrowserResultAt = Date.now();
+          vm.vadActive = false;
+          const now = Date.now();
+          let interim = '';
+          let firstInterimIdx = -1;
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            const sid = `d-${vm.session}-${i}`;
+            const rawPiece = (ev.results[i][0].transcript || '').trim();
+            if (rawPiece) {
+              if (!vm.utteranceTiming[sid]) {
+                const voiceStart = (now - vm.voiceLastSoundAt < 1800 && vm.voiceBurstStart)
+                  ? vm.voiceBurstStart
+                  : (now - 350);
+                vm.utteranceTiming[sid] = { startAt: voiceStart, lastTextAt: now, lastText: rawPiece };
+              } else if (vm.utteranceTiming[sid].lastText !== rawPiece) {
+                vm.utteranceTiming[sid].lastTextAt = now;
+                vm.utteranceTiming[sid].lastText = rawPiece;
+              }
+            }
+            if (ev.results[i].isFinal) {
+              clearTimeout(vm.flushTimer);
+              const txt = rawPiece;
+              if (txt && !phoneMutedRef.current && !(vm.committedFinal[sid] && vm.committedText[sid] === txt)) {
+                vm.committedText[sid] = txt;
+                vm.committedFinal[sid] = true;
+                sendLiveTurn('dispatcher', txt, calcDispatcherWpm(txt, sid), jitterSampleRef.current, sid, true);
+                utteranceStartRef.current = now;
+                vm.voiceBurstStart = 0;
+                vm.voiceActiveMs = 0;
+              }
+              setInterimText('');
+              sendDispatcherInterim('', sid);
+            } else {
+              if (firstInterimIdx < 0) firstInterimIdx = i;
+              interim += ev.results[i][0].transcript;
+            }
+          }
+          if (interim) {
+            const cleanInterim = interim.trim();
+            const interimSid = `d-${vm.session}-${firstInterimIdx >= 0 ? firstInterimIdx : ev.results.length}`;
+            applyLiveInterim('dispatcher', cleanInterim, interimSid);
+            if (now - vm.lastInterimSentAt >= 120) {
+              vm.lastInterimSentAt = now;
+              sendDispatcherInterim(cleanInterim, interimSid);
+            }
+            const prevCommitted = vm.committedText[interimSid] || '';
+            const prevWords = prevCommitted ? prevCommitted.split(/\s+/).filter(Boolean).length : 0;
+            const curWords = cleanInterim ? cleanInterim.split(/\s+/).filter(Boolean).length : 0;
+            if (curWords >= 2 && (curWords - prevWords >= 5 || (now - vm.lastCommitAt >= 1000 && cleanInterim !== prevCommitted))) {
+              vm.lastCommitAt = now;
+              vm.committedText[interimSid] = cleanInterim;
+              sendLiveTurn('dispatcher', cleanInterim, calcDispatcherWpm(cleanInterim, interimSid), jitterSampleRef.current, interimSid, false);
+            }
+            clearTimeout(vm.flushTimer);
+            vm.flushTimer = setTimeout(() => {
+              if (!phoneMutedRef.current && cleanInterim.length >= 2) {
+                vm.committedText[interimSid] = cleanInterim;
+                vm.committedFinal[interimSid] = true;
+                sendLiveTurn('dispatcher', cleanInterim, calcDispatcherWpm(cleanInterim, interimSid), jitterSampleRef.current, interimSid, true);
+                utteranceStartRef.current = Date.now();
+                vm.voiceBurstStart = 0;
+                vm.voiceActiveMs = 0;
+                setInterimText('');
+                sendDispatcherInterim('', interimSid);
+              }
+            }, 480);
+          }
+        };
+        rec.onerror = (ev) => {
+          if (ev.error === 'not-allowed') { setMicError('Доступ к микрофону запрещён.'); setMicActive(false); stopAudioMeter(); }
+          else if (['audio-capture', 'service-not-allowed', 'network'].includes(ev.error)) {
+            vm.vadActive = true;
+          } else if (ev.error !== 'no-speech') console.warn('Speech error:', ev.error);
+        };
+        rec.onend = () => { if (recognitionRef.current) try { rec.start(); } catch(e) {} };
+        recognitionRef.current = rec;
+        try { rec.start(); } catch(e) { setMicError('Ошибка запуска: ' + e.message); }
+      };
+
+      /* ═══ PHONE-TO-LAPTOP LIVE CALL (Clean WebRTC + ICE Queue + WS Keepalive) ═══ */
+      const stopLaptopRingtone = useCallback(() => {
+        if (ringTimerRef.current) {
+          clearInterval(ringTimerRef.current.iv);
+          try { ringTimerRef.current.ctx.close(); } catch (e) {}
+          ringTimerRef.current = null;
+        }
+      }, []);
+
+      const startLaptopRingtone = useCallback(() => {
+        stopLaptopRingtone();
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const beep = () => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(620, ctx.currentTime);
+            osc.frequency.setValueAtTime(800, ctx.currentTime + 0.16);
+            g.gain.value = 0.05;
+            osc.connect(g); g.connect(ctx.destination);
+            osc.start();
+            setTimeout(() => { try { osc.stop(); } catch (e) {} }, 340);
+          };
+          beep();
+          ringTimerRef.current = { ctx, iv: setInterval(beep, 1500) };
+        } catch (e) {}
+      }, [stopLaptopRingtone]);
+
+      const cleanupWebRTC = useCallback(() => {
+        stopLaptopRingtone();
+        if (echoAnimRef.current) { cancelAnimationFrame(echoAnimRef.current); echoAnimRef.current = null; }
+        if (echoCtxRef.current) { echoCtxRef.current.close().catch(() => {}); echoCtxRef.current = null; }
+        pendingIceRef.current = [];
+        remoteDescSetRef.current = false;
+        if (rtcPcRef.current) { try { rtcPcRef.current.close(); } catch (e) {} rtcPcRef.current = null; }
+        if (rtcStreamRef.current) { rtcStreamRef.current.getTracks().forEach(t => t.stop()); rtcStreamRef.current = null; }
+        if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
+        phoneMutedRef.current = false;
+        setPhoneMuted(false);
+        setRtcStatusText('');
+      }, [stopLaptopRingtone]);
+
+      const acceptPhoneCall = async (targetCallerId = null) => {
+        const cid = typeof targetCallerId === 'string' ? targetCallerId : activeCallerId;
+        const isSwitchingCaller = Boolean(
+          cid && ((activeCallerId && cid !== activeCallerId) || phoneCallState === 'active')
+        );
+        stopLaptopRingtone();
+        try {
+          if (!rtcStreamRef.current) {
+            const stream = await navigator.mediaDevices.getUserMedia({
+              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+            });
+            rtcStreamRef.current = stream;
+          }
+          if (!echoCtxRef.current) {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            echoCtxRef.current = ctx;
+          }
+          if (echoCtxRef.current.state === 'suspended') {
+            echoCtxRef.current.resume().catch(() => {});
+          }
+        } catch (err) {
+          showToast('Разрешите микрофон ноутбука для разговора с телефоном: ' + err.message, 'warn');
+          return;
+        }
+        if (isSwitchingCaller) {
+          if (echoAnimRef.current) { cancelAnimationFrame(echoAnimRef.current); echoAnimRef.current = null; }
+          pendingIceRef.current = [];
+          remoteDescSetRef.current = false;
+          if (rtcPcRef.current) { try { rtcPcRef.current.close(); } catch (e) {} rtcPcRef.current = null; }
+          if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
+          setIsEditingCard(false);
+          setTranscript([]);
+          setCallCard(null);
+          setInterimText('');
+          setCallerInterim('');
+        }
+        const targetItem = cid ? callQueue.find(q => q.caller_id === cid) : null;
+        if (targetItem?.label) setPhoneCallerLabel(targetItem.label);
+        utteranceStartRef.current = Date.now();
+        if (cid) setActiveCallerId(cid);
+        setPhoneCallState('active');
+        setRtcStatusText('Соединение...');
+        setCallSeconds(0);
+        if (!micActive) toggleMicrophone();
+        if (callWsRef.current?.readyState === WebSocket.OPEN) {
+          callWsRef.current.send(JSON.stringify({ type: 'call_accept', caller_id: cid }));
+        }
+        showToast(
+          isSwitchingCaller && targetItem?.label
+            ? `Переключение на: ${targetItem.label}`
+            : 'Звонок принят: Телефон (Заявитель) ↔ Ноутбук (Диспетчер)',
+          'success'
+        );
+      };
+
+      const rejectPhoneCall = (targetCallerId = null) => {
+        const cid = typeof targetCallerId === 'string' ? targetCallerId : activeCallerId;
+        const isCurrent = !cid || cid === activeCallerId;
+        if (isCurrent) {
+          cleanupWebRTC();
+          setPhoneCallState('idle');
+        }
+        if (callWsRef.current?.readyState === WebSocket.OPEN) {
+          callWsRef.current.send(JSON.stringify({ type: 'call_reject', caller_id: cid }));
+        }
+      };
+
+      const stopVoiceCapture = useCallback(() => {
+        if (recognitionRef.current) {
+          recognitionRef.current.onend = null;
+          try { recognitionRef.current.stop(); } catch (e) {}
+          recognitionRef.current = null;
+        }
+        stopAudioMeter();
+        setMicActive(false);
+        setInterimText('');
+        setCallerInterim('');
+      }, []);
+
+      const finishAndResetCall = useCallback((endpoint = '/api/calls/finish', extraBody = {}, toastText = '') => {
+        setIsEditingCard(false);
+        return fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            dispatcher_id: currentDispatcherIdRef.current,
+            duration_sec: callSecondsRef.current,
+            ...extraBody
+          })
+        })
+        .then(r => r.json())
+        .then(res => {
+          setTranscript([]);
+          setCallCard(null);
+          setInterimText('');
+          setCallSeconds(0);
+          refreshFleetAndArchive();
+          if (toastText) showToast(toastText, 'info');
+          else if (res.message) showToast(res.message, 'warn');
+          return res;
+        })
+        .catch(() => {});
+      }, [refreshFleetAndArchive, showToast]);
+
+      const hangupPhoneCall = () => {
+        cleanupWebRTC();
+        setPhoneCallState('idle');
+        stopVoiceCapture();
+        if (callWsRef.current?.readyState === WebSocket.OPEN) {
+          callWsRef.current.send(JSON.stringify({ type: 'call_hangup', caller_id: activeCallerId }));
+        }
+        finishAndResetCall('/api/calls/finish', {}, 'Телефонный разговор завершён');
+      };
+
+      const togglePhoneMute = () => {
+        if (!rtcStreamRef.current) return;
+        const next = !phoneMuted;
+        phoneMutedRef.current = next;
+        rtcStreamRef.current.getAudioTracks().forEach(t => { t.enabled = !next; });
+        setPhoneMuted(next);
+        if (next) {
+          if (recognitionRef.current) { recognitionRef.current.onend = null; try { recognitionRef.current.stop(); } catch (e) {} recognitionRef.current = null; }
+          setInterimText('');
+        } else if (phoneCallState === 'active' && !recognitionRef.current) {
+          toggleMicrophone();
+        }
+      };
+
+      const cycleSpeakerVolume = () => {
+        const next = speakerVol === 'normal' ? 'low' : (speakerVol === 'low' ? 'muted' : 'normal');
+        setSpeakerVol(next);
+        if (remoteAudioRef.current) {
+          remoteAudioRef.current.muted = next === 'muted';
+          remoteAudioRef.current.volume = next === 'low' ? 0.3 : 0.85;
+        }
+      };
+
+      useEffect(() => {
+        let cws;
+        let recon;
+        let pingIv;
+        let dead = false;
+        let pcCfg = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
+        fetch('/api/network/info').then(r => r.json()).then(d => {
+          if (Array.isArray(d.ice_servers) && d.ice_servers.length) pcCfg = { iceServers: d.ice_servers };
+        }).catch(() => {});
+
+        const connectCallWS = () => {
+          const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+          cws = new WebSocket(`${proto}//${location.host}/ws/call/${encodeURIComponent(currentDispatcherId)}?role=dispatcher`);
+          callWsRef.current = cws;
+
+          cws.onopen = () => {
+            clearInterval(pingIv);
+            pingIv = setInterval(() => {
+              if (cws.readyState === WebSocket.OPEN) cws.send(JSON.stringify({ type: 'ping' }));
+            }, 15000);
+          };
+
+          cws.onmessage = async (ev) => {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'pong') return;
+            if (msg.type === 'peer_status') {
+              setPhoneConnected(Boolean(msg.caller_connected));
+              setCallQueue(Array.isArray(msg.queue) ? msg.queue : []);
+              setActiveCallerId(msg.active_caller_id || null);
+              if (msg.room_state === 'active' && msg.caller_device) {
+                setPhoneCallerLabel(msg.caller_device);
+              }
+              if (msg.room_state === 'ringing' && msg.caller_connected) {
+                setPhoneCallerLabel(msg.caller_device || 'Мобильный телефон');
+                setPhoneCallState(prev => {
+                  if (prev === 'idle') {
+                    setActiveTab('dispatcher');
+                    startLaptopRingtone();
+                    showToast(`Входящий звонок 103: ${msg.caller_device || 'телефон'}`, 'warn');
+                    return 'ringing';
+                  }
+                  return prev;
+                });
+              } else if (msg.room_state === 'idle') {
+                setPhoneCallState(prev => {
+                  if (prev === 'ringing') stopLaptopRingtone();
+                  return 'idle';
+                });
+              }
+            } else if (msg.type === 'call_ring') {
+              setPhoneCallerLabel(msg.caller_device || 'Мобильный телефон');
+              if (msg.caller_id) setActiveCallerId(msg.caller_id);
+              setPhoneCallState(prev => {
+                if (prev !== 'ringing') {
+                  startLaptopRingtone();
+                  showToast(`Входящий звонок 103: ${msg.caller_device || 'телефон'}`, 'warn');
+                }
+                return 'ringing';
+              });
+              setActiveTab('dispatcher');
+            } else if (msg.type === 'live_interim') {
+              applyLiveInterim(msg.speaker || 'caller', msg.text || '', msg.stream_id || '');
+            } else if (msg.type === 'call_hangup') {
+              cleanupWebRTC();
+              setPhoneCallState('idle');
+              stopVoiceCapture();
+              setCallerInterim('');
+              finishAndResetCall('/api/calls/finish', {}, 'Заявитель завершил звонок');
+            } else if (msg.type === 'rtc_offer' && msg.sdp) {
+              if (rtcPcRef.current) { try { rtcPcRef.current.close(); } catch (e) {} }
+              if (echoAnimRef.current) { cancelAnimationFrame(echoAnimRef.current); echoAnimRef.current = null; }
+
+              const pc = new RTCPeerConnection(pcCfg);
+              rtcPcRef.current = pc;
+              remoteDescSetRef.current = false;
+              pendingIceRef.current = [];
+
+              let gateGain = null;
+              let localAnalyser = null;
+              let remoteAnalyser = null;
+              let lastRemoteVoiceAt = 0;
+
+              if (rtcStreamRef.current) {
+                try {
+                  const eCtx = (echoCtxRef.current && echoCtxRef.current.state !== 'closed')
+                    ? echoCtxRef.current
+                    : new (window.AudioContext || window.webkitAudioContext)();
+                  if (eCtx.state === 'suspended') eCtx.resume().catch(() => {});
+                  echoCtxRef.current = eCtx;
+                  const micSrc = eCtx.createMediaStreamSource(rtcStreamRef.current);
+                  localAnalyser = eCtx.createAnalyser();
+                  localAnalyser.fftSize = 256;
+                  micSrc.connect(localAnalyser);
+
+                  gateGain = eCtx.createGain();
+                  gateGain.gain.value = 1.0;
+                  const dest = eCtx.createMediaStreamDestination();
+                  micSrc.connect(gateGain);
+                  gateGain.connect(dest);
+                  dest.stream.getAudioTracks().forEach(t => pc.addTrack(t, dest.stream));
+
+                  const localBuf = new Float32Array(256);
+                  const remoteBuf = new Float32Array(256);
+                  const runGate = () => {
+                    if (!echoCtxRef.current || !gateGain) return;
+                    let remoteRms = 0;
+                    if (remoteAnalyser) {
+                      remoteAnalyser.getFloatTimeDomainData(remoteBuf);
+                      let s = 0;
+                      for (let i = 0; i < remoteBuf.length; i++) s += remoteBuf[i] * remoteBuf[i];
+                      remoteRms = Math.sqrt(s / remoteBuf.length);
+                      if (remoteRms > 0.01) lastRemoteVoiceAt = Date.now();
+                    }
+                    let localRms = 0;
+                    if (localAnalyser) {
+                      localAnalyser.getFloatTimeDomainData(localBuf);
+                      let s = 0;
+                      for (let i = 0; i < localBuf.length; i++) s += localBuf[i] * localBuf[i];
+                      localRms = Math.sqrt(s / localBuf.length);
+                    }
+                    // Когда на ПК звучит голос заявителя с телефона — подавляем возврат звука с динамиков ПК обратно на телефон
+                    const echoTailActive = (Date.now() - lastRemoteVoiceAt) < 480;
+                    const dispSpeakingLoud = localRms > Math.max(0.09, remoteRms * 2.4);
+                    const targetGain = (phoneMutedRef.current || (echoTailActive && !dispSpeakingLoud)) ? 0.0 : 1.0;
+                    gateGain.gain.setTargetAtTime(targetGain, eCtx.currentTime, 0.015);
+                    echoAnimRef.current = requestAnimationFrame(runGate);
+                  };
+                  runGate();
+                } catch (e) {
+                  rtcStreamRef.current.getTracks().forEach(t => pc.addTrack(t, rtcStreamRef.current));
+                }
+              }
+              pc.onicecandidate = (e) => {
+                if (e.candidate && cws.readyState === WebSocket.OPEN) {
+                  cws.send(JSON.stringify({ type: 'rtc_ice', candidate: e.candidate }));
+                }
+              };
+              pc.onconnectionstatechange = () => {
+                if (pc.connectionState === 'connected') setRtcStatusText('Звук подключён');
+                else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') setRtcStatusText('Сбой сети');
+                else setRtcStatusText(pc.connectionState);
+              };
+              pc.ontrack = (e) => {
+                if (remoteAudioRef.current && remoteAudioRef.current.srcObject !== e.streams[0]) {
+                  remoteAudioRef.current.srcObject = e.streams[0];
+                  remoteAudioRef.current.volume = 0.72;
+                  remoteAudioRef.current.play().catch(() => {});
+                }
+                if (echoCtxRef.current && !remoteAnalyser && e.streams[0]) {
+                  try {
+                    const remSrc = echoCtxRef.current.createMediaStreamSource(e.streams[0]);
+                    remoteAnalyser = echoCtxRef.current.createAnalyser();
+                    remoteAnalyser.fftSize = 256;
+                    const silentSink = echoCtxRef.current.createGain();
+                    silentSink.gain.value = 0.0;
+                    remSrc.connect(remoteAnalyser);
+                    remoteAnalyser.connect(silentSink);
+                    silentSink.connect(echoCtxRef.current.destination);
+                  } catch (err) {}
+                }
+              };
+              await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+              remoteDescSetRef.current = true;
+              while (pendingIceRef.current.length) {
+                const c = pendingIceRef.current.shift();
+                try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) {}
+              }
+              const ans = await pc.createAnswer();
+              await pc.setLocalDescription(ans);
+              cws.send(JSON.stringify({ type: 'rtc_answer', sdp: pc.localDescription }));
+            } else if (msg.type === 'rtc_ice' && msg.candidate) {
+              if (rtcPcRef.current && remoteDescSetRef.current) {
+                try { await rtcPcRef.current.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch (e) {}
+              } else {
+                pendingIceRef.current.push(msg.candidate);
+              }
+            }
+          };
+
+          cws.onclose = () => {
+            clearInterval(pingIv);
+            setPhoneConnected(false);
+            if (!dead) recon = setTimeout(connectCallWS, 2500);
+          };
+        };
+
+        connectCallWS();
+        return () => {
+          dead = true;
+          clearInterval(pingIv);
+          clearTimeout(recon);
+          cleanupWebRTC();
+          cws && cws.close();
+        };
+      }, [currentDispatcherId, cleanupWebRTC, stopVoiceCapture, finishAndResetCall, startLaptopRingtone, showToast]);
+
+      const handleManualSubmit = (e) => {
+        e.preventDefault();
+        if (!manualInput.trim()) return;
+        sendLiveTurn('dispatcher', manualInput, 128, 1.1);
+        setManualInput('');
+      };
+
+      const isCallActive = phoneCallState === 'active' || micActive || (transcript.length > 0 && !callCard?.dispatched_brigade);
+      const hasAddress = Boolean(
+        callCard?.address &&
+        callCard.address.trim() &&
+        callCard.address !== 'Адрес не указан' &&
+        callCard.address !== 'Уточняется...' &&
+        callCard.address !== 'Адрес уточняется'
+      );
+
+      const handleDispatchBrigade = useCallback((brigadeId = null) => {
+        if (isDispatching) return;
+        if (!isCallActive) {
+          showToast('Звонок не начат! Сначала примите вызов', 'warn');
+          return;
+        }
+        if (!hasAddress) {
+          showToast('Адрес вызова не указан! Уточните адрес перед отправкой бригады', 'warn');
+          return;
+        }
+        if (brigadeId) {
+          const target = brigades.find(b => b.id === brigadeId);
+          if (target && target.status !== 'available') {
+            showToast(`Бригада ${target.callsign} уже на вызове`, 'warn');
+            return;
+          }
+        }
+        setIsDispatching(true);
+        fetch('/api/calls/dispatch', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dispatcher_id: currentDispatcherIdRef.current, brigade_id: brigadeId, duration_sec: callSecondsRef.current })
+        })
+        .then(r => r.json())
+        .then(res => {
+          if (res.status === 'error') {
+            showToast(res.message || 'Ошибка назначения бригады', 'warn');
+            return;
+          }
+          setShowDispatchModal(false);
+          showToast(`Направлено: ${res.brigade} (прибытие ~${res.eta_minutes} мин)`, 'success');
+          refreshFleetAndArchive();
+        })
+        .catch(() => showToast('Ошибка назначения бригады', 'error'))
+        .finally(() => setIsDispatching(false));
+      }, [isDispatching, isCallActive, hasAddress, brigades, refreshFleetAndArchive, showToast]);
+
+      const handleEscalateSenior = useCallback(() => {
+        cleanupWebRTC();
+        setPhoneCallState('idle');
+        stopVoiceCapture();
+        if (callWsRef.current?.readyState === WebSocket.OPEN) {
+          callWsRef.current.send(JSON.stringify({ type: 'call_hangup' }));
+        }
+        finishAndResetCall('/api/calls/escalate');
+      }, [cleanupWebRTC, stopVoiceCapture, finishAndResetCall]);
+
+      /* Keyboard Shortcuts: F2 / F4 / F8 */
+      useEffect(() => {
+        const onKeyDown = (e) => {
+          if (e.key === 'F2') {
+            e.preventDefault();
+            setShowDispatchModal(true);
+          }
+          else if (e.key === 'F4') { e.preventDefault(); handleEscalateSenior(); }
+          else if (e.key === 'F8') { e.preventDefault(); setShowBreathing(v => !v); }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+      }, [handleEscalateSenior]);
+
+      useEffect(() => {
+        let ws;
+        let reconnectTimer;
+        let stopped = false;
+
+        const connectWS = () => {
+          const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+          ws = new WebSocket(`${proto}//${location.host}/ws/dispatcher/${encodeURIComponent(currentDispatcherId)}`);
+          wsRef.current = ws;
+          ws.onopen = () => {};
+          ws.onmessage = (ev) => {
+            const d = JSON.parse(ev.data);
+            if (d.event === 'transcript_chunk') {
+              const turn = d.payload.turn;
+              setTranscript(p => {
+                const idx = p.findIndex(x => x.id === turn.id);
+                if (idx >= 0) {
+                  const copy = [...p];
+                  copy[idx] = turn;
+                  return copy;
+                }
+                return [...p, turn];
+              });
+              if (turn.speaker === 'dispatcher') {
+                const curId = dispStreamMetaRef.current.streamIds.dispatcher;
+                if (!curId || curId === turn.id || d.payload.is_final !== false) setInterimText('');
+              } else {
+                const curId = dispStreamMetaRef.current.streamIds.caller;
+                if (!curId || curId === turn.id || d.payload.is_final !== false) setCallerInterim('');
+              }
+            } else if (d.event === 'full_card_sync') {
+              if (d.payload.restore && Array.isArray(d.payload.transcript)) {
+                setTranscript(d.payload.transcript);
+              }
+              if ('call_card' in d.payload) setCallCard(d.payload.call_card);
+              if (Array.isArray(d.payload.stress_history)) {
+                setStressHistory(d.payload.stress_history);
+              } else if (d.payload.stress) {
+                setStressHistory(p => [...p.slice(-19), d.payload.stress.score]);
+              }
+              if (d.payload.stress) {
+                setStress(d.payload.stress);
+                if (d.payload.stress.zone === 'RED' && prevStressZoneRef.current !== 'RED') {
+                  showToast(`Эмоциональный щит: перегрузка ${d.payload.stress.score}% — нажмите F8 для паузы 4-7-8`, 'warn');
+                }
+                prevStressZoneRef.current = d.payload.stress.zone;
+              }
+            } else if (d.event === 'realtime_sync') {
+              if (d.payload.dispatchers) setDispatchers(d.payload.dispatchers);
+              if (d.payload.overview) setShiftOverview(d.payload.overview);
+              if (d.payload.brigades) setBrigades(d.payload.brigades);
+              if (d.payload.archive) setArchive(d.payload.archive);
+              const myLive = d.payload.active_archive_rows?.[currentDispatcherIdRef.current] || d.payload.active_archive_row || null;
+              setActiveArchiveCall(myLive);
+            } else if (d.event === 'brigade_dispatched') {
+              if (d.payload.call_card) setCallCard(d.payload.call_card);
+            } else if (d.event === 'supervisor_alert') {
+              setAlertBanner({ dispatcherId: d.dispatcher_id, dispatcherName: d.payload.dispatcher_name, stressScore: d.payload.stress_score, reason: d.payload.reason });
+            } else if (d.event === 'dispatcher_state_update') {
+              const u = d.payload.dispatcher;
+              setDispatchers(p => { const i = p.findIndex(x => x.id === u.id); if (i >= 0) { const c = [...p]; c[i] = u; return c; } return [...p, u]; });
+            } else if (d.event === 'supervisor_action_confirmed') {
+              showToast(d.payload.message, 'warn');
+            }
+          };
+          ws.onclose = () => {
+            if (!stopped) reconnectTimer = setTimeout(connectWS, 2000);
+          };
+        };
+
+        connectWS();
+        refreshFleetAndArchive();
+        return () => { stopped = true; clearTimeout(reconnectTimer); ws && ws.close(); };
+      }, [currentDispatcherId, refreshFleetAndArchive, showToast]);
+
+      const handleFinishCall = () => {
+        cleanupWebRTC();
+        setPhoneCallState('idle');
+        stopVoiceCapture();
+        if (callWsRef.current?.readyState === WebSocket.OPEN) {
+          callWsRef.current.send(JSON.stringify({ type: 'call_hangup' }));
+        }
+        finishAndResetCall('/api/calls/finish').then(res => {
+          if (res?.saved_call_id) showToast(`Вызов ${res.saved_call_id} завершён и записан в журнал`, 'success');
+          else showToast('Вызов завершён', 'success');
+        });
+      };
+      const handleNewCall = () => {
+        cleanupWebRTC();
+        setPhoneCallState('idle');
+        stopVoiceCapture();
+        setActiveTab('dispatcher');
+        if (callWsRef.current?.readyState === WebSocket.OPEN) {
+          callWsRef.current.send(JSON.stringify({ type: 'call_hangup' }));
+        }
+        finishAndResetCall('/api/calls/new').then(res => {
+          setCardSaveError('');
+          setCardDraft({
+            address: '',
+            entrance: '',
+            floor: '',
+            apartment: '',
+            intercom_code: '',
+            patient_name: '',
+            patient_age: '',
+            patient_gender: '',
+            caller_phone: '',
+          });
+          setIsEditingCard(true);
+          if (res?.saved_call_id) {
+            showToast(`Предыдущий вызов ${res.saved_call_id} сохранён. Открыта новая карта 110/у`, 'info');
+          } else {
+            showToast('Открыта новая карта вызова 110/у', 'info');
+          }
+        });
+      };
+      const toggleChecklist = (id) => {
+        if (!callCard) return;
+        const dispId = currentDispatcherIdRef.current;
+        const targetItem = callCard.checklist.find(c => c.id === id);
+        const nextChecked = targetItem ? !targetItem.checked : true;
+        setCallCard({ ...callCard, checklist: callCard.checklist.map(c => c.id === id ? { ...c, checked: nextChecked } : c) });
+        if (wsRef.current?.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({
+            action: 'toggle_checklist', dispatcher_id: dispId,
+            payload: { id, checked: nextChecked }
+          }));
+        } else {
+          fetch('/api/calls/checklist', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dispatcher_id: dispId, id, checked: nextChecked })
+          });
+        }
+      };
+      const startEditCard = () => {
+        setCardSaveError('');
+        setCardDraft({
+          address: callCard?.address || '',
+          entrance: callCard?.entrance || '',
+          floor: callCard?.floor || '',
+          apartment: callCard?.apartment || '',
+          intercom_code: callCard?.intercom_code || '',
+          patient_name: callCard?.patient_name || '',
+          patient_age: callCard?.patient_age || '',
+          patient_gender: callCard?.patient_gender || '',
+          caller_phone: callCard?.caller_phone || '',
+        });
+        setIsEditingCard(true);
+      };
+      const saveEditCard = (e) => {
+        e.preventDefault();
+        setCardSaveError('');
+        fetch('/api/calls/card', {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dispatcher_id: currentDispatcherIdRef.current, ...cardDraft })
+        }).then(async r => {
+          const res = await r.json();
+          if (!r.ok) throw new Error(res.detail || 'Не удалось сохранить изменения карты.');
+          if (res.call_card) setCallCard(res.call_card);
+          setIsEditingCard(false);
+          showToast('Реквизиты карты 110/у подтверждены и сохранены', 'success');
+        }).catch((err) => {
+          setCardSaveError(err.message || 'Ошибка сохранения карты 110/у. Проверьте соединение и повторите.');
+          showToast('Ошибка сохранения карты', 'warn');
+        });
+      };
+      const handleAddBrigade = (payload, onSuccess) => {
+        fetch('/api/brigades', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(async r => {
+          const data = await r.json();
+          if (!r.ok) throw new Error(data.detail || 'Ошибка');
+          showToast(`Бригада ${payload.callsign} добавлена`, 'success');
+          if (onSuccess) onSuccess();
+        }).catch(err => showToast(err.message || 'Не удалось добавить бригаду', 'warn'));
+      };
+      const handleRemoveBrigade = (id, name) => {
+        fetch(`/api/brigades/${id}`, { method: 'DELETE' })
+          .then(() => showToast(`Бригада ${name} удалена`, 'info'))
+          .catch(() => showToast('Не удалось удалить бригаду', 'warn'));
+      };
+      const handleUpdateShiftConfig = (payload, onSuccess) => {
+        fetch('/api/shift/config', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(r => r.json()).then(() => {
+          showToast('Параметры смены обновлены', 'success');
+          if (onSuccess) onSuccess();
+        });
+      };
+      const handleSupervisorAction = (id, action) => {
+        fetch('/api/supervisor/action', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dispatcher_id: id, action })
+        })
+        .then(r => r.json())
+        .then(res => {
+          if (action === 'send_to_rest') setAlertBanner(null);
+          if (res?.dispatcher) {
+            setDispatchers(p => p.map(d => d.id === id ? res.dispatcher : d));
+          }
+          showToast(
+            action === 'send_to_rest'
+              ? 'Сотрудник переведен на отдых — стресс будет плавно снижаться'
+              : 'Сотрудник возвращен на линию',
+            'info'
+          );
+        });
+      };
+      const handleAddDispatcher = (payload, onSuccess) => {
+        fetch('/api/dispatchers', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        })
+        .then(async r => {
+          const data = await r.json();
+          if (!r.ok) throw new Error(data.detail || 'Ошибка добавления');
+          if (data.dispatcher) {
+            setDispatchers(p => [...p.filter(d => d.id !== data.dispatcher.id), data.dispatcher]);
+          }
+          showToast(`Диспетчер ${payload.name} добавлен на смену`, 'success');
+          if (onSuccess) onSuccess();
+        })
+        .catch(err => showToast(err.message || 'Не удалось добавить диспетчера', 'warn'));
+      };
+      const handleRemoveDispatcher = (id, name) => {
+        fetch(`/api/dispatchers/${id}`, { method: 'DELETE' })
+        .then(async r => {
+          const data = await r.json();
+          if (!r.ok) throw new Error(data.detail || 'Ошибка удаления');
+          setDispatchers(p => p.filter(d => d.id !== id));
+          showToast(`Диспетчер ${name} снят со смены`, 'info');
+        })
+        .catch(err => showToast(err.message || 'Не удалось удалить диспетчера', 'warn'));
+      };
+
+      const fmt = (sec) => `${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;
+
+      const triage = callCard?.triage;
+      const vitals = callCard?.vitals;
+      const isRed = triage?.level === 'RED', isYellow = triage?.level === 'YELLOW';
+      const symptomsList = callCard?.facts?.find(f => f.key === 'symptoms')?.value?.split(',') || [];
+
+      const triAccent = isRed
+        ? { bar: 'bg-[var(--color-action-critical)]', text: 'text-[var(--color-critical-ink)]', border: 'border-[var(--color-action-critical)]', chip: 'pulse-chip--urgent', label: '! Высокий риск' }
+        : isYellow
+        ? { bar: 'bg-[var(--color-warning)]', text: 'text-[var(--color-warning-ink)]', border: 'border-[var(--color-warning)]', chip: 'pulse-chip--warning', label: '▲ Внимание' }
+        : { bar: 'bg-[var(--color-success)]', text: 'text-[var(--color-success-ink)]', border: 'border-[var(--color-success-row-border)]', chip: 'pulse-chip--success', label: '✓ Базовый' };
+
+      const initials = (activeDispatcher?.name || 'СМ')
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map(w => w[0]?.toUpperCase() || '')
+        .join('') || 'СМ';
+      const availBrigades = brigades.filter(b => b.status === 'available');
+      const availPct = brigades.length ? Math.round((availBrigades.length / brigades.length) * 100) : 0;
+      const checkedCount = callCard?.checklist ? callCard.checklist.filter(c => c.checked).length : 0;
+      const totalCount = callCard?.checklist ? callCard.checklist.length : 0;
+      const recProfileClean = (triage?.recommended_brigade && !triage.recommended_brigade.toLowerCase().includes('определяется'))
+        ? triage.recommended_brigade.toLowerCase()
+        : '';
+      const recProfilePrefix = recProfileClean ? recProfileClean.split(' ')[0] : '';
+      const recommendedBrigadeId = recProfilePrefix
+        ? (brigades.find(b => b.status === 'available' && (b.profile || '').toLowerCase().includes(recProfilePrefix))?.id || null)
+        : null;
+      const sortedBrigades = [...brigades].sort((a, b) => {
+        if (recommendedBrigadeId && a.id === recommendedBrigadeId) return -1;
+        if (recommendedBrigadeId && b.id === recommendedBrigadeId) return 1;
+        if (a.status === 'available' && b.status !== 'available') return -1;
+        if (b.status === 'available' && a.status !== 'available') return 1;
+        return (a.eta_minutes || 99) - (b.eta_minutes || 99);
+      });
+      const stressScore = stress?.score ?? 22;
+      const stressZone = stress?.zone ?? 'GREEN';
+      const stressChip = stressZone === 'RED'
+        ? { text: '! Перегрузка', cls: 'pulse-chip--urgent' }
+        : stressZone === 'YELLOW'
+        ? { text: '▲ Напряжение', cls: 'pulse-chip--warning' }
+        : { text: '✓ Активна', cls: 'pulse-chip--success' };
+      const tabTitles = {
+        dispatcher: 'Приём вызова',
+        fleet: 'Бригады и архив',
+        supervisor: 'Старший врач',
+      };
+      const navItems = [
+        { id: 'dispatcher', icon: 'phone', label: 'Приём вызова' },
+        { id: 'fleet', icon: 'truck', label: 'Бригады и архив' },
+        { id: 'supervisor', icon: 'users', label: 'Старший врач', dot: alertBanner },
+      ];
+
+      return (
+        <div className="min-h-screen bg-surface-0 flex flex-col">
+          {/* NON-CRITICAL TOAST (bottom-right, never overlaps left rail or urgent call) */}
+          {toastMsg && (
+            <div role="status" aria-live="polite" className="fixed bottom-4 right-4 z-40 pulse-card-elevated px-4 py-3 text-xs font-medium text-txt-primary pulse-notice-enter flex items-center gap-2.5 max-w-md">
+              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${toastMsg.tone === 'success' ? 'bg-[var(--color-success)]' : toastMsg.tone === 'warn' ? 'bg-[var(--color-warning)]' : toastMsg.tone === 'error' ? 'bg-[var(--color-action-critical)]' : 'bg-[var(--color-info-ink)]'}`} aria-hidden="true" />
+              <span className="flex-1">{toastMsg.text}</span>
+              <button type="button" onClick={() => setToastMsg(null)} aria-label="Скрыть уведомление" className="pulse-btn pulse-btn--ghost min-h-[32px] px-2 text-xs">✕</button>
+            </div>
+          )}
+
+          {/* ═══ TOP HORIZONTAL HEADER ═══ */}
+          <header className="min-h-[56px] bg-surface-1 border-b border-line-1 px-4 lg:px-5 py-2 grid grid-cols-[1fr_auto] md:grid-cols-3 items-center gap-3 shrink-0 z-30">
+            <div className="flex items-center gap-3 justify-self-start min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-[var(--color-action-primary)] flex items-center justify-center text-white font-bold text-xs tracking-tight shrink-0" aria-hidden="true">
+                103
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-bold tracking-tight text-txt-primary leading-tight">АИС СМП-103</div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-txt-secondary truncate">Центр приёма вызовов</div>
+              </div>
+              {(micActive || phoneCallState === 'active') && (
+                <span className="pulse-chip pulse-chip--urgent font-mono tabular ml-1 shrink-0">
+                  <span className="w-2 h-2 rounded-full bg-[var(--color-action-critical)]" aria-hidden="true" />
+                  <span>{phoneCallState === 'active' ? 'ЗВОНОК' : 'MIC'} {fmt(callSeconds)}</span>
+                </span>
+              )}
+            </div>
+
+            <div className="hidden md:block justify-self-center text-center text-sm font-semibold text-txt-primary">
+              {tabTitles[activeTab] || 'Диспетчерская'}
+            </div>
+
+            <div className="flex items-center gap-2.5 justify-self-end flex-wrap">
+              <button
+                type="button"
+                onClick={() => setShowPhoneModal(true)}
+                title="Позвонить с телефона на ноутбук (QR-код)"
+                className={`pulse-btn pulse-btn--compact ${
+                  phoneCallState === 'active'
+                    ? 'bg-[var(--color-success-soft)] text-[var(--color-success-ink)] border-[var(--color-success-row-border)]'
+                    : phoneConnected
+                    ? 'bg-[var(--color-info-soft)] text-[var(--color-info-ink)] border-[rgb(12_108_135/28%)]'
+                    : 'pulse-btn--secondary'
+                }`}
+              >
+                <Icon name="phoneCall" className="w-4 h-4" />
+                <span className="hidden sm:inline">
+                  {phoneCallState === 'active' ? '✓ Телефон в эфире' : phoneConnected ? '● Телефон готов' : 'Подключить телефон'}
+                </span>
+              </button>
+
+              <div className="flex items-center gap-2 pl-2 border-l border-line-1">
+                <div className="w-8 h-8 rounded-full bg-[var(--color-info-soft)] text-[var(--color-info-ink)] flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
+                  {initials}
+                </div>
+                <div className="hidden sm:block">
+                  {dispatchers.length > 0 ? (
+                    <>
+                      <label htmlFor="header-post-select" className="sr-only">Активный пост диспетчера</label>
+                      <select
+                        id="header-post-select"
+                        value={currentDispatcherId}
+                        onChange={(e) => setCurrentDispatcherId(e.target.value)}
+                        title="Выбор активного поста диспетчера"
+                        className="bg-transparent text-xs font-semibold text-txt-primary hover:text-[var(--color-info-ink)] cursor-pointer pr-1 rounded block leading-tight"
+                      >
+                        {dispatchers.map(d => (
+                          <option key={d.id} value={d.id}>
+                            {d.name.replace(' (Текущее место)', '')}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="text-[11px] text-txt-secondary truncate max-w-[170px]">
+                        {activeDispatcher?.department || 'Диспетчерская СМП'}
+                      </div>
+                    </>
+                  ) : (
+                    <span className="text-xs text-txt-secondary">Загрузка смены...</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </header>
+
+          {/* ═══ SHELL: LEFT DARK-GRAPHITE RAIL + MAIN WORKSPACE ═══ */}
+          <div className="flex-1 flex flex-col md:flex-row min-h-0">
+            {/* LEFT VERTICAL NAVIGATION RAIL (#1D212C) — ALL ICONS GROUPED AT TOP */}
+            <aside aria-label="Боковая навигация" className="pulse-rail md:w-16 flex md:flex-col items-center justify-start px-3 py-2 md:py-4 gap-2 shrink-0 z-20">
+              <nav aria-label="Разделы диспетчерской" className="flex md:flex-col items-center gap-2">
+                {navItems.map(tab => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-label={tab.label}
+                    title={tab.label}
+                    aria-current={activeTab === tab.id ? 'page' : undefined}
+                    onClick={() => setActiveTab(tab.id)}
+                    className="pulse-rail-btn"
+                  >
+                    <Icon name={tab.icon} className="w-5 h-5" />
+                    {tab.dot && (
+                      <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--color-action-critical)]" aria-label="Есть оповещение" />
+                    )}
+                  </button>
+                ))}
+              </nav>
+
+              <div className="hidden md:block w-8 h-px bg-white/15 my-1" aria-hidden="true" />
+
+              <div className="flex md:flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPhoneModal(true)}
+                  aria-label="Подключить телефон (QR)"
+                  title="Подключить телефон (QR)"
+                  className="pulse-rail-btn"
+                >
+                  <Icon name="phoneCall" className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBreathing(true)}
+                  aria-label="Дыхательная пауза 4-7-8 (F8)"
+                  title="Дыхательная пауза 4-7-8 (F8)"
+                  className="pulse-rail-btn"
+                >
+                  <Icon name="wind" className="w-5 h-5" />
+                </button>
+              </div>
+            </aside>
+
+            {/* MAIN CONTENT CANVAS (#F4F4F4) */}
+            <main className="flex-1 min-w-0 bg-surface-0">
+              {activeTab === 'dispatcher' && (
+                <div className="max-w-[1680px] mx-auto p-4 lg:p-6 space-y-4 animate-fade-in">
+
+                  {/* WORKSPACE TITLE */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h1 className="text-2xl font-bold tracking-tight text-txt-primary leading-tight">Рабочее место</h1>
+                      <div className="text-xs text-txt-secondary mt-0.5">
+                        {activeDispatcher?.name ? `${activeDispatcher.name.replace(' (Текущее место)', '')} · ${activeDispatcher.post}` : 'Диспетчерский пост 103'}
+                      </div>
+                    </div>
+                    {callCard && (
+                      <span className={`pulse-chip font-mono tabular ${triAccent.chip}`}>
+                        {triAccent.label} · Риск {triage?.risk_score ?? 10}/100
+                      </span>
+                    )}
+                  </div>
+
+                  {/* TOP 4 REAL-DATA KPI CARDS */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-stretch">
+                    {/* KPI 1: Available Brigades */}
+                    <div className="pulse-card p-4 flex items-center justify-between gap-3 h-full">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-txt-secondary">Бригады на линии</div>
+                        <div className="mt-1 flex items-baseline gap-1.5 font-mono tabular whitespace-nowrap">
+                          <span className="text-2xl font-bold text-txt-primary">{availBrigades.length}</span>
+                          <span className="text-xs text-txt-secondary">/ {brigades.length} свободны</span>
+                        </div>
+                      </div>
+                      <div className="w-20 shrink-0">
+                        <div className="w-full h-2 bg-[var(--color-canvas)] border border-line-1 rounded-full overflow-hidden">
+                          <div className="h-full bg-[var(--color-success)] rounded-full" style={{ width: `${availPct}%` }} />
+                        </div>
+                        <div className="text-[11px] font-mono tabular text-txt-secondary text-right mt-1">{availPct}%</div>
+                      </div>
+                    </div>
+
+                    {/* KPI 2: Completed calls & DB archive */}
+                    <div className="pulse-card p-4 flex items-center justify-between gap-3 h-full">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-txt-secondary">Принято за смену</div>
+                        <div className="mt-1 flex items-baseline gap-2 font-mono tabular whitespace-nowrap">
+                          <span className="text-2xl font-bold text-txt-primary">{String(activeDispatcher?.calls_completed ?? 0).padStart(2, '0')}</span>
+                          <span className="text-xs text-txt-secondary">в архиве: {archive.length}</span>
+                        </div>
+                      </div>
+                      <div className="w-9 h-9 rounded-lg bg-[var(--color-ai-soft)] text-[var(--color-action-primary)] flex items-center justify-center shrink-0" aria-hidden="true">
+                        <Icon name="activity" className="w-4 h-4" />
+                      </div>
+                    </div>
+
+                    {/* KPI 3: Survey Checklist Progress */}
+                    <div className="pulse-card p-4 flex items-center justify-between gap-3 h-full">
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-txt-secondary">Протокол опроса</div>
+                        <div className="mt-1 flex items-baseline gap-2 font-mono tabular whitespace-nowrap">
+                          <span className="text-2xl font-bold text-txt-primary">{totalCount ? `${checkedCount}/${totalCount}` : '—'}</span>
+                          <span className="text-xs text-txt-secondary truncate">{triage?.protocol_code || 'Нет вызова'}</span>
+                        </div>
+                      </div>
+                      <div className="w-9 h-9 rounded-full bg-[var(--color-success-soft)] text-[var(--color-success-ink)] flex items-center justify-center shrink-0" aria-hidden="true">
+                        <Icon name="check" className="w-4 h-4" />
+                      </div>
+                    </div>
+
+                    {/* KPI 4: Current Operator */}
+                    <div className="pulse-card p-4 flex flex-col justify-between gap-2 h-full">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-txt-secondary whitespace-nowrap">Текущий оператор</span>
+                        <span className={`pulse-chip shrink-0 ${stressChip.cls}`}>{stressChip.text}</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-full bg-[var(--color-info-soft)] text-[var(--color-info-ink)] flex items-center justify-center text-xs font-bold shrink-0" aria-hidden="true">
+                          {initials}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-txt-primary truncate">
+                            {activeDispatcher?.name?.replace(' (Текущее место)', '') || 'Диспетчер'}
+                          </div>
+                          <div className="text-xs font-mono tabular text-txt-secondary whitespace-nowrap">
+                            {stressScore}% · {Math.round(stress?.speech_rate_wpm ?? 122)} сл/м
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* MAIN 2-COLUMN WORKSPACE (Balanced 6 + 6 grid) */}
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+
+                    {/* ─── LEFT COLUMN (6 cols): CALL, CALLER DATA, TRANSCRIPT, AI & EMOTIONAL SHIELD ─── */}
+                    <div className="xl:col-span-6 flex flex-col gap-4">
+                      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+
+                      <div className="pulse-card p-5 space-y-4">
+                        {/* Call Header & Phone Ringing/Active State */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-line-1">
+                          <div className="flex items-center gap-3">
+                            <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                              phoneCallState === 'ringing'
+                                ? 'bg-[var(--color-action-critical)] text-white pulse-live-indicator'
+                                : phoneCallState === 'active' || micActive
+                                ? 'bg-[var(--color-success-soft)] text-[var(--color-success-ink)]'
+                                : 'bg-[var(--color-surface-subtle)] border border-line-1 text-txt-secondary'
+                            }`}>
+                              <Icon name={phoneCallState !== 'idle' ? 'phoneCall' : 'mic'} className="w-5 h-5" />
+                            </div>
+                            <div>
+                              <div className="text-base font-bold text-txt-primary">
+                                {phoneCallState === 'ringing'
+                                  ? 'Входящий вызов 103'
+                                  : phoneCallState === 'active'
+                                  ? 'Активный звонок 103'
+                                  : 'Голосовой канал 103/112'}
+                              </div>
+                              <div className="text-xs text-txt-secondary tabular">
+                                {phoneCallState === 'ringing'
+                                  ? `Заявитель (${phoneCallerLabel}) → Диспетчер`
+                                  : phoneCallState === 'active'
+                                  ? `На связи (${phoneCallerLabel}) · ${rtcStatusText || fmt(callSeconds)}`
+                                  : `Линия 103 · ${activeDispatcher?.name?.replace(' (Текущее место)', '') || 'Диспетчер'}`}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {triage?.level && (
+                              <span className={`pulse-chip font-mono tabular ${triAccent.chip}`}>
+                                {triAccent.label}
+                              </span>
+                            )}
+                            {(callCard || transcript.length > 0) && (
+                              <button type="button" onClick={handleFinishCall} className="pulse-btn pulse-btn--secondary pulse-btn--compact text-xs">
+                                Завершить вызов
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Phone Call Accept / Active Controls */}
+                        {phoneCallState === 'ringing' && (
+                          <div role="alert" className="rounded-xl p-3.5 bg-[var(--color-critical-soft)] border border-[var(--color-action-critical)] flex flex-wrap items-center justify-between gap-3 pulse-call-arrival">
+                            <div className="text-xs font-bold text-[var(--color-critical-ink)]">
+                              Входящий звонок с телефона ({phoneCallerLabel})
+                            </div>
+                            <div className="flex gap-2">
+                              <button type="button" onClick={() => acceptPhoneCall()} className="pulse-btn pulse-btn--primary pulse-btn--compact">
+                                Принять вызов
+                              </button>
+                              <button type="button" onClick={() => rejectPhoneCall()} className="pulse-btn pulse-btn--secondary pulse-btn--compact">
+                                Сбросить
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {phoneCallState === 'active' && (
+                          <div className="rounded-xl p-3 border border-[var(--color-success-row-border)] bg-[var(--color-success-soft)] flex flex-wrap items-center justify-between gap-2 pulse-status-change">
+                            <span className="text-xs font-bold text-[var(--color-success-ink)] flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-[var(--color-success)]" aria-hidden="true" />
+                              {phoneCallerLabel} ↔ Диспетчер · <span className="font-mono tabular">{fmt(callSeconds)}</span>
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              <button type="button" onClick={togglePhoneMute} className="pulse-btn pulse-btn--secondary pulse-btn--compact">
+                                {phoneMuted ? 'Микрофон: Выкл' : 'Микрофон: Вкл'}
+                              </button>
+                              <button type="button" onClick={cycleSpeakerVolume} className="pulse-btn pulse-btn--secondary pulse-btn--compact">
+                                {speakerVol === 'muted' ? 'Динамик: Выкл' : speakerVol === 'low' ? 'Динамик: Тише' : 'Динамик: Вкл'}
+                              </button>
+                              <button type="button" onClick={hangupPhoneCall} className="pulse-btn pulse-btn--destructive pulse-btn--compact">
+                                Завершить
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Incoming Call Queue (Shown when 2+ calls arrive or callers wait in line) */}
+                        {callQueue.length > 1 && (
+                          <div className="pulse-card-subtle p-3 space-y-2 border border-[var(--color-warning-ink)]/25">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-txt-primary uppercase tracking-wider">Очередь вызовов ({callQueue.length})</span>
+                              <span className="text-txt-secondary">Реальные данные устройств</span>
+                            </div>
+                            <div className="space-y-1.5">
+                              {callQueue.map((qItem, idx) => (
+                                <div key={qItem.caller_id} className="bg-white border border-line-1 rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="font-mono font-bold text-txt-secondary shrink-0">#{idx + 1}</span>
+                                    <div className="min-w-0">
+                                      <div className="font-semibold text-txt-primary truncate">{qItem.label}</div>
+                                      <div className="text-[11px] font-mono text-txt-secondary tabular">{qItem.queued_at}</div>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <span className={`pulse-chip text-[11px] ${
+                                      qItem.status === 'active' ? 'pulse-chip--success' : qItem.status === 'ringing' ? 'pulse-chip--urgent' : 'pulse-chip--warning'
+                                    }`}>
+                                      {qItem.status === 'active' ? 'На линии' : qItem.status === 'ringing' ? 'Вызывает' : 'В очереди'}
+                                    </span>
+                                    {qItem.status !== 'active' && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => acceptPhoneCall(qItem.caller_id)}
+                                          className="pulse-btn pulse-btn--primary min-h-[32px] px-2.5 text-xs"
+                                        >
+                                          Принять
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => rejectPhoneCall(qItem.caller_id)}
+                                          className="pulse-btn pulse-btn--secondary min-h-[32px] px-2.5 text-xs"
+                                        >
+                                          Сбросить
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Voice Microphone Controls */}
+                        <div className="space-y-2">
+                          <button
+                            type="button"
+                            onClick={toggleMicrophone}
+                            className={`pulse-btn w-full ${micActive ? 'pulse-btn--primary' : 'pulse-btn--secondary'}`}
+                          >
+                            <Icon name="mic" className="w-4 h-4" />
+                            <span>{micActive ? 'Остановить микрофон' : 'Включить микрофон (Голос)'}</span>
+                          </button>
+                          {micActive && (
+                            <div className="space-y-1 animate-fade-in">
+                              <div className="flex justify-between text-xs font-mono text-txt-secondary">
+                                <span>ДИСПЕТЧЕР {livePitchHz > 0 ? `· F0 ${livePitchHz} Гц` : ''}</span>
+                                <span className="tabular font-semibold">{micLevel}%</span>
+                              </div>
+                              <div className="w-full h-1.5 bg-[var(--color-canvas)] border border-line-1 rounded-full overflow-hidden">
+                                <div className="h-full rounded-full transition-all duration-75 bg-[var(--color-info-ink)]" style={{ width: `${micLevel}%` }} />
+                              </div>
+                            </div>
+                          )}
+                          {micError && (
+                            <div role="alert" className="text-xs font-medium text-[var(--color-critical-ink)] bg-[var(--color-critical-soft)] border border-[rgb(192_60_80/25%)] rounded-lg p-2.5">
+                              {micError}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Caller & Patient Data Strip */}
+                        <div>
+                          <div className="text-xs font-semibold uppercase tracking-wider text-txt-secondary mb-2">Данные заявителя и пациента</div>
+                          <div className="pulse-card-subtle p-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="min-w-0">
+                              <div className="text-xs text-txt-secondary">Пациент</div>
+                              <div className="text-sm font-semibold text-txt-primary truncate mt-0.5">
+                                {[callCard?.patient_name, callCard?.patient_gender].filter(Boolean).join(' · ') || 'Не указан'}
+                              </div>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs text-txt-secondary">Телефон (АОН)</div>
+                              <div className={`text-sm font-semibold text-txt-primary truncate mt-0.5 ${callCard?.caller_phone ? 'font-mono tabular' : ''}`}>
+                                {callCard?.caller_phone || 'Не указан'}
+                              </div>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs text-txt-secondary">Возраст</div>
+                              <div className="text-sm font-semibold tabular text-txt-primary truncate mt-0.5">
+                                {callCard?.patient_age || '—'}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Vitals Telemetry Strip */}
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                          {[
+                            { label: 'АД', val: vitals?.bp, tip: 'Артериальное давление из диалога' },
+                            { label: 'ЧСС', val: vitals?.pulse, tip: 'Частота сердечных сокращений' },
+                            { label: 'Темп.', val: vitals?.temperature, tip: 'Температура тела' },
+                            { label: 'SpO2', val: vitals?.spo2, tip: 'Сатурация со слов заявителя' },
+                            { label: 'Сознание', val: vitals?.consciousness, tip: 'Уровень сознания' },
+                          ].map((v, i) => (
+                            <div key={i} title={v.tip} className="pulse-card-subtle px-2.5 py-2 text-center cursor-help">
+                              <div className="text-xs font-medium text-txt-secondary">{v.label}</div>
+                              <div className={`text-xs font-mono font-bold mt-0.5 truncate tabular ${v.val ? 'text-txt-primary' : 'text-txt-secondary'}`}>
+                                {v.val || '—'}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Transcript Section (Scrollable internally when messages overflow) */}
+                        <div className="space-y-2 relative">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-txt-secondary">Стенограмма разговора</span>
+                            {micActive && <span className="pulse-chip text-xs font-mono pulse-chip--urgent">Эфир</span>}
+                          </div>
+
+                          <div
+                            ref={transcriptScrollRef}
+                            onScroll={handleTranscriptScroll}
+                            className={`min-h-[220px] max-h-[340px] overflow-y-auto pulse-card-subtle p-3 space-y-2.5 flex flex-col ${
+                              transcript.length === 0 && !interimText && !callerInterim ? 'justify-center' : 'justify-start'
+                            }`}
+                          >
+                            {transcript.length === 0 && !interimText && !callerInterim ? (
+                              <div className="flex flex-col items-center justify-center text-center py-6 px-4">
+                                <div className="w-10 h-10 rounded-xl bg-white border border-line-1 flex items-center justify-center mb-2">
+                                  <Icon name="mic" className="w-5 h-5 text-txt-secondary" />
+                                </div>
+                                <div className="text-xs font-semibold text-txt-primary mb-0.5">Готов к приёму вызова</div>
+                                <div className="text-xs text-txt-secondary">Примите звонок с телефона или включите микрофон для записи диалога.</div>
+                              </div>
+                            ) : (
+                              <div className="space-y-2.5 w-full">
+                                {transcript.map((turn, idx) => {
+                                  const isDisp = turn.speaker === 'dispatcher';
+                                  return (
+                                    <div
+                                      key={turn.id}
+                                      className={`pulse-transcript-fragment rounded-lg p-2.5 border ${
+                                        isDisp ? 'bg-white border-line-1' : 'bg-[var(--color-warning-soft)] border-[rgb(128_82_12/20%)]'
+                                      }`}
+                                    >
+                                      <div className="flex items-center justify-between text-xs mb-1 gap-2">
+                                        <span className={`font-bold flex items-center gap-1.5 ${isDisp ? 'text-[var(--color-info-ink)]' : 'text-[var(--color-warning-ink)]'}`}>
+                                          <span className={`w-2 h-2 rounded-full ${isDisp ? 'bg-[var(--color-info-ink)]' : 'bg-[var(--color-warning)]'}`} aria-hidden="true" />
+                                          <span>
+                                            {isDisp
+                                              ? (phoneCallState === 'active' || phoneConnected ? 'ДИСПЕТЧЕР (Ноутбук)' : 'ДИСПЕТЧЕР')
+                                              : (phoneCallState === 'active' || phoneConnected ? 'ЗАЯВИТЕЛЬ (Телефон)' : 'ЗАЯВИТЕЛЬ')}
+                                          </span>
+                                        </span>
+                                        <div className="flex items-center gap-2 font-mono text-xs text-txt-secondary tabular">
+                                          {isDisp && turn.wpm && <span>{Math.round(turn.wpm)} сл/м</span>}
+                                          <span>#{String(idx + 1).padStart(2, '0')}</span>
+                                        </div>
+                                      </div>
+                                      <p className="text-xs text-txt-primary leading-relaxed">{turn.text}</p>
+                                    </div>
+                                  );
+                                })}
+                                {callerInterim && (
+                                  <div className="rounded-lg p-2.5 border border-[rgb(128_82_12/25%)] bg-[var(--color-warning-soft)]">
+                                    <div className="text-xs font-semibold text-[var(--color-warning-ink)] mb-0.5">Заявитель (Телефон) · говорит…</div>
+                                    <p className="text-xs text-txt-primary italic">{callerInterim}</p>
+                                  </div>
+                                )}
+                                {interimText && (
+                                  <div className="rounded-lg p-2.5 border border-[var(--color-ai-border)] bg-[var(--color-ai-soft)]">
+                                    <div className="text-xs font-semibold text-[var(--color-ai-ink)] mb-0.5">Диспетчер · говорит…</div>
+                                    <p className="text-xs text-txt-secondary italic">{interimText}</p>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                            <div ref={transcriptEndRef} />
+                          </div>
+
+                          {hasNewFragments && (
+                            <button
+                              type="button"
+                              onClick={scrollToTranscriptBottom}
+                              className="pulse-btn pulse-btn--secondary pulse-btn--compact absolute bottom-14 right-3 shadow-md"
+                            >
+                              ↓ Новые сообщения
+                            </button>
+                          )}
+
+                          <form onSubmit={handleManualSubmit} className="flex gap-2 items-center pt-1">
+                            <label htmlFor="manual-transcript-input" className="sr-only">Ввести реплику диспетчера</label>
+                            <input
+                              id="manual-transcript-input"
+                              type="text"
+                              value={manualInput}
+                              onChange={(e) => setManualInput(e.target.value)}
+                              placeholder="Ввести реплику диспетчера..."
+                              className="pulse-input flex-1"
+                            />
+                            <button type="submit" aria-label="Отправить реплику" className="pulse-icon-button shrink-0">
+                              <Icon name="send" className="w-4 h-4" />
+                            </button>
+                          </form>
+                        </div>
+
+                        {/* AI Helper Card (#F6F6FE) */}
+                        <div className="pulse-ai-surface p-4 space-y-3 pulse-ai-result">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Icon name="brain" className="w-4 h-4 text-[var(--color-ai-ink)]" />
+                              <span className="text-sm font-bold text-txt-primary">Клиническое обоснование и вопросы</span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="pulse-chip pulse-chip--neutral font-mono text-xs">МКБ-10: {triage?.icd10 || '—'}</span>
+                              <span className="pulse-chip pulse-chip--neutral font-mono tabular text-xs">
+                                Доезд ≤ {triage?.target_arrival_minutes || 20} мин
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className={`text-sm font-bold ${triAccent.text}`}>
+                            {triage?.title || 'Ожидание данных вызова'}
+                          </div>
+
+                          {triage?.red_flags?.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {triage.red_flags.map((rf, i) => (
+                                <span key={i} className="pulse-chip pulse-chip--urgent text-xs">
+                                  <Icon name="alert" className="w-3.5 h-3.5" />
+                                  <span>{rf}</span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          <p className="text-xs text-txt-primary leading-relaxed">
+                            {triage?.xai_reason || 'По мере поступления реплик система автоматически классифицирует состояние пациента по МКБ-10.'}
+                          </p>
+
+                          {triage?.differential_diagnosis?.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {triage.differential_diagnosis.map((dd, i) => (
+                                <span key={i} className="pulse-chip pulse-chip--neutral font-mono text-xs">{dd}</span>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="pt-2 border-t border-[var(--color-ai-border)]">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-ai-ink)] mb-1.5">
+                              <Icon name="help" className="w-4 h-4" />
+                              <span>Вопросы для уточнения</span>
+                            </div>
+                            <ul className="space-y-1 text-xs text-txt-primary">
+                              {callCard?.next_questions?.length ? callCard.next_questions.map((q, i) => (
+                                <li key={i} className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-[var(--color-ai-border)]">
+                                  <span className="font-mono font-bold text-[var(--color-ai-ink)] text-xs shrink-0 mt-px">{i + 1}.</span>
+                                  <span className="leading-relaxed">{q}</span>
+                                </li>
+                              )) : (
+                                <li className="text-txt-secondary">Вопросы сформируются после начала диалога...</li>
+                              )}
+                            </ul>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Emotional Shield Widget (ТЗ Контур 2 — placed left to balance columns) */}
+                      <EmotionalShieldWidget
+                        stress={stress}
+                        stressHistory={stressHistory}
+                        showBreathing={showBreathing}
+                        setShowBreathing={setShowBreathing}
+                      />
+                    </div>
+
+                    {/* ─── RIGHT COLUMN (6 cols): CALL CARD 110/у, ADDRESS, BRIGADES (FULL LIST, NO SCROLL) ─── */}
+                    <div className="xl:col-span-6 flex flex-col gap-4">
+
+                      <div className="pulse-card p-5 space-y-4 flex-1 flex flex-col justify-between">
+                        <div className="space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line-1">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-9 h-9 rounded-lg bg-[var(--color-surface-subtle)] border border-line-1 flex items-center justify-center">
+                                <Icon name="file" className="w-4 h-4 text-txt-secondary" />
+                              </div>
+                              <div>
+                                <h2 className="text-base font-bold text-txt-primary">Карта вызова 110/у</h2>
+                                {callCard?.call_id && (
+                                  <div className="text-xs text-txt-secondary font-mono tabular">{callCard.call_id}</div>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => isEditingCard ? setIsEditingCard(false) : startEditCard()}
+                                className="pulse-btn pulse-btn--secondary pulse-btn--compact text-xs"
+                              >
+                                {isEditingCard ? 'Отмена' : 'Редактировать'}
+                              </button>
+                              {callCard && (
+                                <a
+                                  href={`/api/calls/export/${encodeURIComponent(currentDispatcherId)}`}
+                                  aria-label="Скачать Форму 110/у"
+                                  title="Скачать Форму 110/у"
+                                  className="pulse-icon-button"
+                                >
+                                  <Icon name="download" className="w-4 h-4" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Address Block */}
+                          <div>
+                            <div className="text-xs font-semibold uppercase tracking-wider text-txt-secondary mb-2">Адрес вызова</div>
+                            <div className={`rounded-xl p-3.5 border flex items-center justify-between gap-3 ${
+                              callCard?.address ? 'bg-[var(--color-ai-soft)] border-[var(--color-ai-border)]' : 'bg-[var(--color-surface-subtle)] border-line-1'
+                            }`}>
+                              <div className="min-w-0">
+                                <div className="text-sm font-bold text-txt-primary truncate">
+                                  {callCard?.address || 'Адрес не указан'}
+                                </div>
+                                <div className="text-xs text-txt-secondary mt-0.5">
+                                  {[callCard?.apartment && `кв. ${callCard.apartment}`, callCard?.entrance && `под. ${callCard.entrance}`, callCard?.floor && `эт. ${callCard.floor}`, callCard?.intercom_code && `дом. ${callCard.intercom_code}`].filter(Boolean).join(' · ') || 'Подъезд / этаж / квартира уточняются'}
+                                </div>
+                              </div>
+                              {callCard?.address && (
+                                <span className="pulse-chip pulse-chip--success shrink-0">✓ Указан</span>
+                              )}
+                            </div>
+                          </div>
+
+                          {isEditingCard && (
+                            <form onSubmit={saveEditCard} className="pulse-card-subtle p-3.5 space-y-3 animate-slide-up">
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <div className="col-span-2">
+                                  <label htmlFor="card-address" className="pulse-label">Адрес вызова (улица, дом)</label>
+                                  <input id="card-address" type="text" placeholder="Напр.: ул. Ленина, д. 15" value={cardDraft.address || ''} onChange={e => setCardDraft({ ...cardDraft, address: e.target.value })} className={`pulse-input ${callCard?.address ? 'pulse-input--ai' : ''}`} />
+                                </div>
+                                <div>
+                                  <label htmlFor="card-entrance" className="pulse-label">Подъезд</label>
+                                  <input id="card-entrance" type="text" placeholder="Напр.: 2" value={cardDraft.entrance || ''} onChange={e => setCardDraft({ ...cardDraft, entrance: e.target.value })} className="pulse-input" />
+                                </div>
+                                <div>
+                                  <label htmlFor="card-floor" className="pulse-label">Этаж</label>
+                                  <input id="card-floor" type="text" placeholder="Напр.: 4" value={cardDraft.floor || ''} onChange={e => setCardDraft({ ...cardDraft, floor: e.target.value })} className="pulse-input" />
+                                </div>
+                                <div>
+                                  <label htmlFor="card-apartment" className="pulse-label">Квартира</label>
+                                  <input id="card-apartment" type="text" placeholder="Напр.: 42" value={cardDraft.apartment || ''} onChange={e => setCardDraft({ ...cardDraft, apartment: e.target.value })} className="pulse-input" />
+                                </div>
+                                <div>
+                                  <label htmlFor="card-intercom" className="pulse-label">Домофон</label>
+                                  <input id="card-intercom" type="text" placeholder="Код" value={cardDraft.intercom_code || ''} onChange={e => setCardDraft({ ...cardDraft, intercom_code: e.target.value })} className="pulse-input" />
+                                </div>
+                                <div>
+                                  <label htmlFor="card-name" className="pulse-label">ФИО пациента</label>
+                                  <input id="card-name" type="text" placeholder="Фамилия Имя" value={cardDraft.patient_name || ''} onChange={e => setCardDraft({ ...cardDraft, patient_name: e.target.value })} className="pulse-input" />
+                                </div>
+                                <div>
+                                  <label htmlFor="card-age" className="pulse-label">Возраст</label>
+                                  <input id="card-age" type="text" placeholder="Напр.: 62 года" value={cardDraft.patient_age || ''} onChange={e => setCardDraft({ ...cardDraft, patient_age: e.target.value })} className="pulse-input" />
+                                </div>
+                                <div>
+                                  <label htmlFor="card-gender" className="pulse-label">Пол</label>
+                                  <input id="card-gender" type="text" placeholder="М / Ж" value={cardDraft.patient_gender || ''} onChange={e => setCardDraft({ ...cardDraft, patient_gender: e.target.value })} className="pulse-input" />
+                                </div>
+                                <div>
+                                  <label htmlFor="card-phone" className="pulse-label">Телефон заявителя</label>
+                                  <input id="card-phone" type="text" placeholder="+7 (___) ___-__-__" value={cardDraft.caller_phone || ''} onChange={e => setCardDraft({ ...cardDraft, caller_phone: e.target.value })} className="pulse-input" />
+                                </div>
+                              </div>
+                              {cardSaveError && <div role="alert" className="pulse-field-error">{cardSaveError}</div>}
+                              <div className="flex justify-end gap-2 pt-1">
+                                <button type="button" onClick={() => setIsEditingCard(false)} className="pulse-btn pulse-btn--secondary pulse-btn--compact">Отмена</button>
+                                <button type="submit" className="pulse-btn pulse-btn--primary pulse-btn--compact">Сохранить в карту</button>
+                              </div>
+                            </form>
+                          )}
+
+                          {/* Symptoms & Facts */}
+                          <div className="space-y-2.5">
+                            <div>
+                              <div className="text-xs font-semibold uppercase tracking-wider text-txt-secondary mb-1.5">Симптомы</div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {symptomsList.length > 0 ? symptomsList.map((s, i) => (
+                                  <span
+                                    key={i}
+                                    className={`pulse-chip tag-pill ${
+                                      isRed ? 'pulse-chip--urgent' : isYellow ? 'pulse-chip--warning' : 'pulse-chip--success'
+                                    }`}
+                                  >
+                                    {s.trim()}
+                                  </span>
+                                )) : (
+                                  <span className="text-xs text-txt-secondary">Нет данных</span>
+                                )}
+                              </div>
+                            </div>
+
+                            {callCard?.facts?.length > 0 && (
+                              <div>
+                                <div className="text-xs font-semibold uppercase tracking-wider text-txt-secondary mb-1.5">Данные из диалога</div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {callCard.facts.filter(f => f.key !== 'symptoms').map((f, i) => (
+                                    <div
+                                      key={i}
+                                      title={f.source_quote ? `Цитата: «${f.source_quote}»` : ''}
+                                      className="pulse-chip pulse-chip--ai text-xs"
+                                    >
+                                      <span className="text-txt-secondary font-normal">{f.label}:</span>
+                                      <span className="font-semibold text-txt-primary">{f.value}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Pre-Arrival First Aid Instructions */}
+                          {triage?.pre_arrival_instructions?.length > 0 && (
+                            <div className="rounded-xl p-3.5 border border-[var(--color-success-row-border)] bg-[var(--color-success-soft)]">
+                              <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-success-ink)] mb-2">
+                                <Icon name="firstAid" className="w-4 h-4" />
+                                <span>Инструкции заявителю до приезда бригады</span>
+                              </div>
+                              <ul className="space-y-1 text-xs text-txt-primary">
+                                {triage.pre_arrival_instructions.map((inst, idx) => (
+                                  <li key={idx} className="flex items-start gap-2">
+                                    <span className="text-[var(--color-success-ink)] font-bold mt-px">•</span>
+                                    <span className="leading-snug">{inst}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
+                          {/* Checklist */}
+                          <div>
+                            <div className="text-xs font-semibold uppercase tracking-wider text-txt-secondary mb-1.5">Протокол опроса</div>
+                            <div className="space-y-1.5">
+                              {callCard?.checklist?.length ? callCard.checklist.map(item => (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  aria-pressed={item.checked}
+                                  onClick={() => toggleChecklist(item.id)}
+                                  className={`w-full text-left min-h-[42px] p-2.5 rounded-lg text-xs flex items-start gap-2.5 cursor-pointer border transition-colors ${
+                                    item.checked
+                                      ? 'bg-[var(--color-success-soft)] border-[var(--color-success-row-border)] text-txt-primary'
+                                      : 'bg-[var(--color-surface-subtle)] border-line-1 text-txt-primary hover:border-line-3'
+                                  }`}
+                                >
+                                  <div className={`w-4 h-4 rounded flex items-center justify-center shrink-0 mt-0.5 ${
+                                    item.checked ? 'bg-[var(--color-success-ink)] text-white' : 'border border-line-3 bg-white'
+                                  }`}>
+                                    {item.checked && <Icon name="check" className="w-3 h-3" />}
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="leading-snug font-medium">{item.text}</div>
+                                    {item.extracted_answer && (
+                                      <div className="text-xs text-[var(--color-success-ink)] mt-0.5 font-mono font-semibold">✓ {item.extracted_answer}</div>
+                                    )}
+                                  </div>
+                                </button>
+                              )) : (
+                                <div className="text-xs text-txt-secondary">Пункты загрузятся автоматически</div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Inline Matching Brigades List (Full list, ZERO scroll-line) */}
+                          <div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-txt-secondary">Подходящие бригады</span>
+                              <span className="text-xs text-txt-secondary">
+                                Профиль: <strong className="text-txt-primary">{triage?.recommended_brigade || 'Определяется...'}</strong>
+                              </span>
+                            </div>
+                            <div className="space-y-2">
+                              {sortedBrigades.map(b => {
+                                const avail = b.status === 'available';
+                                const isRec = Boolean(recommendedBrigadeId && b.id === recommendedBrigadeId);
+                                const canSelect = isCallActive && hasAddress && avail && !isDispatching && !callCard?.dispatched_brigade;
+                                const buttonTitle = !isCallActive
+                                  ? 'Сначала примите вызов'
+                                  : !hasAddress
+                                  ? 'Укажите адрес вызова для расчёта расстояния и назначения'
+                                  : !avail
+                                  ? 'Бригада уже находится на вызове'
+                                  : callCard?.dispatched_brigade
+                                  ? `На вызов уже назначена ${callCard.dispatched_brigade}`
+                                  : `Назначить бригаду ${b.callsign}`;
+                                return (
+                                  <div
+                                    key={b.id}
+                                    data-recommended={isRec ? 'true' : 'false'}
+                                    className="pulse-dispatch-row p-3 flex items-center justify-between gap-3"
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                      <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                                        isRec ? 'bg-[var(--color-success-soft)] text-[var(--color-success-ink)]' : 'bg-[var(--color-surface-subtle)] text-txt-secondary'
+                                      }`}>
+                                        <Icon name="truck" className="w-4 h-4" />
+                                      </div>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          <span className="text-xs font-bold text-txt-primary whitespace-nowrap">{b.callsign}</span>
+                                          {isRec && <span className="pulse-chip pulse-chip--success text-[11px] whitespace-nowrap">✓ Рекомендована</span>}
+                                          <span className={`pulse-chip text-[11px] whitespace-nowrap ${avail ? 'pulse-chip--success' : 'pulse-chip--warning'}`}>
+                                            {avail ? '✓ Свободна' : '• На вызове'}
+                                          </span>
+                                        </div>
+                                        <div className="text-xs text-txt-secondary truncate mt-0.5">{b.profile} · {b.station}</div>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-3 shrink-0">
+                                      <div className="text-right font-mono tabular whitespace-nowrap min-w-[56px]">
+                                        <div className="text-xs font-bold text-txt-primary">
+                                          {hasAddress ? `${b.eta_minutes} мин` : '—'}
+                                        </div>
+                                        <div className="text-[11px] text-txt-secondary" title={!hasAddress ? 'Расчёт после указания адреса' : undefined}>
+                                          {hasAddress ? `${b.distance_km} км` : '—'}
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        disabled={!canSelect}
+                                        title={buttonTitle}
+                                        onClick={() => handleDispatchBrigade(b.id)}
+                                        className={`pulse-btn pulse-btn--compact whitespace-nowrap min-w-[96px] ${isRec && canSelect ? 'pulse-btn--primary' : 'pulse-btn--secondary'}`}
+                                      >
+                                        Выбрать
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Bottom Action Footer */}
+                        <div className="pt-3 border-t border-line-1 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={handleEscalateSenior}
+                              title="Передать вызов старшему врачу (F4)"
+                              className="pulse-btn pulse-btn--secondary pulse-btn--compact"
+                            >
+                              F4 Старший врач
+                            </button>
+                            {callCard && (
+                              <button
+                                type="button"
+                                onClick={handleFinishCall}
+                                className="pulse-btn pulse-btn--secondary pulse-btn--compact"
+                              >
+                                Завершить вызов
+                              </button>
+                            )}
+                          </div>
+                          {callCard?.dispatched_brigade ? (
+                            <span className="pulse-chip pulse-chip--success min-h-[40px] px-3">
+                              <Icon name="check" className="w-4 h-4" />
+                              <span>{callCard.dispatched_brigade} ({callCard.dispatched_at})</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!isCallActive || !hasAddress || isDispatching}
+                              title={
+                                !isCallActive
+                                  ? 'Сначала примите вызов'
+                                  : !hasAddress
+                                  ? 'Укажите адрес вызова'
+                                  : undefined
+                              }
+                              aria-busy={isDispatching ? 'true' : undefined}
+                              onClick={() => triage?.level === 'GREEN' ? handleDispatchBrigade(null) : setShowDispatchModal(true)}
+                              className="pulse-btn pulse-btn--primary"
+                            >
+                              {isDispatching ? (
+                                <span className="pulse-btn__spinner" aria-hidden="true" />
+                              ) : (
+                                <Icon name="truck" className="w-4 h-4" />
+                              )}
+                              <span>
+                                {isDispatching
+                                  ? 'Направляем…'
+                                  : (triage?.level === 'GREEN' ? 'Передать в поликлинику (F2)' : 'Вызвать бригаду (F2)')}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'fleet' && (
+                <FleetAndArchiveView
+                  brigades={brigades}
+                  archive={archive}
+                  activeArchiveCall={activeArchiveCall}
+                  activeCallCard={callCard}
+                  onQuickDispatch={handleDispatchBrigade}
+                  onReturnBrigade={(bid) => {
+                    fetch(`/api/brigades/${bid}/return`, { method: 'POST' })
+                      .then(() => showToast('Бригада освобождена и готова к выезду', 'success'));
+                  }}
+                  onAddBrigade={handleAddBrigade}
+                  onRemoveBrigade={handleRemoveBrigade}
+                  onClearArchive={() => {
+                    fetch('/api/calls/archive', { method: 'DELETE' })
+                      .then(() => { setArchive([]); showToast('Журнал вызовов очищен', 'info'); });
+                  }}
+                />
+              )}
+
+              {activeTab === 'supervisor' && (
+                <SupervisorDashboard
+                  dispatchers={dispatchers}
+                  overview={shiftOverview}
+                  currentDispatcherId={currentDispatcherId}
+                  onSelectActiveDispatcher={(id) => {
+                    setCurrentDispatcherId(id);
+                    setTranscript([]);
+                    setCallCard(null);
+                    setIsEditingCard(false);
+                    showToast('Активный пост переключён', 'info');
+                  }}
+                  onUpdateShiftConfig={handleUpdateShiftConfig}
+                  onSupervisorAction={handleSupervisorAction}
+                  onAddDispatcher={handleAddDispatcher}
+                  onRemoveDispatcher={handleRemoveDispatcher}
+                  alertBanner={alertBanner}
+                />
+              )}
+            </main>
+          </div>
+
+          <DispatchModal
+            isOpen={showDispatchModal}
+            onClose={() => setShowDispatchModal(false)}
+            brigades={brigades}
+            callCard={callCard}
+            hasAddress={hasAddress}
+            isCallActive={isCallActive}
+            onConfirmDispatch={handleDispatchBrigade}
+            isDispatching={isDispatching}
+          />
+          <PhoneConnectModal
+            isOpen={showPhoneModal}
+            onClose={() => setShowPhoneModal(false)}
+            dispatcherId={currentDispatcherId}
+            dispatcherName={activeDispatcher?.name?.replace(' (Текущее место)', '')}
+            phoneConnected={phoneConnected}
+          />
+          <BreathingModal isOpen={showBreathing} onClose={() => setShowBreathing(false)} />
+        </div>
+      );
+    }
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+</body>
+</html>
